@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dear Sir/Madam — an EU transparency arcade game</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud" class="hidden">
+    <div id="slots"></div>
+    <div id="clockbox">
+      <div id="editordate"></div>
+      <div id="deadlinebar"><div id="deadlinefill"></div></div>
+      <div id="wordcount">0 words</div>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="toasts"></div>
+    <div id="tooltip" class="hidden"></div>
+
+    <!-- touch controls -->
+    <div id="touchleft" class="touchzone hidden">◀</div>
+    <div id="touchright" class="touchzone hidden">▶</div>
+    <div id="touchjump" class="touchzone hidden">⤒</div>
+  </main>
+
+  <aside id="traywrap" class="hidden">
+    <div id="traylabel">WAITING TRAY</div>
+    <div id="tray"></div>
+  </aside>
+
+  <!-- screens -->
+  <div id="screen-title" class="screen">
+    <div class="paper frontpage">
+      <h1 class="masthead">DEAR SIR/MADAM</h1>
+      <p class="tagline" data-i18n="tagline"></p>
+      <p class="blurb" data-i18n="blurb"></p>
+      <div class="menurow">
+        <button id="btn-start" data-i18n="start"></button>
+        <button id="btn-codex" data-i18n="codex"></button>
+        <button id="btn-credits" data-i18n="credits"></button>
+      </div>
+      <div class="menurow small">
+        <label data-i18n="language"></label>
+        <select id="sel-lang">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="es">Español</option>
+        </select>
+        <label><input type="checkbox" id="chk-motion"> <span data-i18n="reducedMotion"></span></label>
+        <label><input type="checkbox" id="chk-speed"> <span data-i18n="slowMode"></span></label>
+      </div>
+      <p class="hint" data-i18n="controlsHint"></p>
+      <p class="disclaimer" data-i18n="disclaimer"></p>
+    </div>
+  </div>
+
+  <div id="screen-intro" class="screen hidden">
+    <div class="paper frontpage">
+      <div id="intro-kicker" class="kicker"></div>
+      <h2 id="intro-headline" class="headline"></h2>
+      <p id="intro-text" class="blurb"></p>
+      <button id="btn-intro-go" data-i18n="go"></button>
+    </div>
+  </div>
+
+  <div id="screen-end" class="screen hidden">
+    <div class="paper frontpage">
+      <div class="kicker">THE BRUSSELS LEDGER</div>
+      <h2 id="end-headline" class="headline"></h2>
+      <div id="end-stats"></div>
+      <div id="end-realstats"></div>
+      <p id="end-seed" class="hint"></p>
+      <div class="menurow">
+        <button id="btn-again" data-i18n="again"></button>
+        <button id="btn-title" data-i18n="titleBtn"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-codex" class="screen hidden">
+    <div class="paper wide">
+      <h2 data-i18n="codexTitle"></h2>
+      <div id="codex-list"></div>
+      <button class="btn-back" data-i18n="back"></button>
+    </div>
+  </div>
+
+  <div id="screen-credits" class="screen hidden">
+    <div class="paper wide">
+      <h2 data-i18n="creditsTitle"></h2>
+      <div id="credits-body"></div>
+      <button class="btn-back" data-i18n="back"></button>
+    </div>
+  </div>
+
+  <!-- hidden result wells for headless testing (?sim=1 / ?autotest=1) -->
+  <pre id="sim-result" class="hidden"></pre>
+  <pre id="autotest-result" class="hidden"></pre>
+</div>
+
+<script src="js/rng.js"></script>
+<script src="js/calendar.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/content.js"></script>
+<script src="js/game.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

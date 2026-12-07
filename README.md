@@ -1,0 +1,67 @@
+# Dear Sir/Madam
+
+A browser-based arcade game about exercising the EU's right of access to documents
+(Regulation (EC) No 1049/2001) via the transparency platform asktheeu.org.
+
+You play Marta, a freelance journalist in Brussels. Fragments of request text rain
+down; catch the right ones for your active request, dodge the junk, juggle three
+institutions (blue ★ Commission, amber ◆ Council, magenta ● EEAS/Frontex), and survive
+the waiting game: 15 working days, a single +15-day extension, confirmatory
+applications, administrative silence.
+
+## Run
+
+No backend — serve the folder statically and open it:
+
+```
+cd "Dear Sir Madam"
+python3 -m http.server 8000
+# open http://localhost:8000/
+```
+
+## Controls
+
+- ←/→ or A/D — run
+- Z / Space / ↑ — jump (double jump unlocks after your first successful request)
+- 1/2/3 or Q/W/E — switch active request
+- Enter — SEND a complete request
+- X — clear clutter (bad fragment caught)
+- Gamepad and touch controls supported
+
+## URL parameters (testing / reproducibility)
+
+- `?seed=12345` — fixed RNG seed (shown on the end screen; runs are replayable)
+- `?lang=en|fr|de|es` — language
+- `?sim=1&runs=1000` — headless simulation: 1000 auto-plays, outcome distribution vs. the
+  real asktheeu.org stats (±10 points check). Result JSON in `#sim-result`.
+- `?autotest=1` — bot plays a live run on the canvas; result JSON in `#autotest-result`.
+
+## Headless Firefox testing
+
+```
+firefox --headless --screenshot shot.png --window-size=1100,900 "http://localhost:8000/"
+firefox --headless --dump-dom --virtual-time-budget=120000 "http://localhost:8000/?sim=1&runs=1000" | grep -A40 sim-result
+firefox --headless --dump-dom --virtual-time-budget=90000 "http://localhost:8000/?autotest=1&seed=42" | grep -A20 autotest-result
+```
+
+In VMs where the Firefox compositor crashes (`RenderCompositorSWGL failed mapping
+default framebuffer`), `--dump-dom`/`--screenshot` die with a channel error. Drive
+Marionette instead (`firefox --headless --marionette --marionette-port 2828`) and speak
+the length-prefixed `[0,id,command,params]` protocol — e.g. `WebDriver:NewSession`,
+`WebDriver:Navigate`, `WebDriver:ExecuteAsyncScript` with
+`DSM.Sim.run(1000,{}).then(r=>cb(JSON.stringify(r)))`.
+
+## Structure
+
+- `index.html`, `css/style.css` — shell, HUD, screens
+- `js/rng.js` — seeded RNG (mulberry32)
+- `js/calendar.js` — working-day calendar (Mon–Fri + EU holidays; all countdowns use it)
+- `js/game.js` — engine: fixed-timestep loop, player, fragments, request state machine
+- `js/sim.js` — headless simulation + bot
+- `data/*.json` — all content is data-driven: fragments, scenarios, rights codex, strings (EN/FR/DE/ES)
+
+## Sources
+
+See the in-game credits screen. Regulation (EC) No 1049/2001 (EUR-Lex), asktheeu.org
+(Access Info Europe), AskTheEU 2020 user survey, Access Info Europe Council report
+2011–2013, and related guides. Cases dramatised from real request patterns; not legal advice.

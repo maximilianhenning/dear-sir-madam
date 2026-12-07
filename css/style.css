@@ -1,0 +1,116 @@
+:root {
+  --blue: #0072B2;
+  --amber: #E69F00;
+  --magenta: #CC79A7;
+  --ink: #1a1a2e;
+  --paper: #fdf6e3;
+  --neon: #00f0ff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: #12122b radial-gradient(circle at 50% 20%, #23235a 0%, #12122b 70%);
+  color: var(--paper);
+  font-family: "Courier New", ui-monospace, monospace;
+  overflow: hidden;
+  touch-action: none;
+}
+#app { display: flex; flex-direction: column; height: 100%; max-width: 1100px; margin: 0 auto; }
+.hidden { display: none !important; }
+
+/* ---------- HUD ---------- */
+#hud { display: flex; justify-content: space-between; align-items: stretch; gap: 8px; padding: 6px 8px; background: #0c0c20; border-bottom: 3px solid var(--neon); }
+#slots { display: flex; gap: 8px; flex: 1; }
+.slot {
+  flex: 1; max-width: 300px; border: 3px solid #444; border-radius: 6px; padding: 4px 8px;
+  background: #191938; cursor: pointer; position: relative; min-height: 64px;
+}
+.slot.active { box-shadow: 0 0 12px 2px currentColor; border-color: currentColor; }
+.slot .slotname { font-weight: bold; font-size: 12px; letter-spacing: 1px; }
+.slot .sym { font-size: 16px; margin-right: 4px; }
+.slot .gaps { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.slot .gap { width: 34px; height: 10px; border: 2px solid #666; border-radius: 2px; background: #0c0c20; }
+.slot .gap.filled { background: currentColor; border-color: #fff; }
+.slot .gap.clutter { background: #d40000; border-color: #ff8080; animation: blink 0.4s infinite alternate; }
+.slot .slotstate { font-size: 10px; color: #aaa; margin-top: 2px; }
+.slot .sendbtn { position: absolute; right: 6px; top: 4px; font-size: 10px; padding: 2px 6px; display: none; }
+.slot.ready .sendbtn { display: block; }
+@keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
+#clockbox { text-align: right; min-width: 180px; }
+#editordate { font-size: 13px; color: var(--neon); }
+#deadlinebar { width: 180px; height: 8px; background: #333; border: 1px solid #555; margin: 4px 0; }
+#deadlinefill { height: 100%; width: 100%; background: linear-gradient(90deg, #00f0ff, #ff3df0); }
+#wordcount { font-size: 12px; color: #ffd700; }
+
+/* ---------- Stage ---------- */
+#stage { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+#game { image-rendering: pixelated; image-rendering: crisp-edges; background: #1b1b3a; max-width: 100%; max-height: 100%; }
+#toasts { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; max-width: 340px; }
+.toast {
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink);
+  padding: 6px 8px; font-size: 12px; box-shadow: 4px 4px 0 rgba(0,0,0,.5);
+  animation: toastin .2s ease-out;
+}
+.toast b { display: block; font-size: 11px; letter-spacing: 1px; }
+@keyframes toastin { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+#tooltip {
+  position: absolute; pointer-events: none; z-index: 30; max-width: 300px;
+  background: #000; color: #7fff9e; border: 2px solid #7fff9e; padding: 6px 8px; font-size: 12px;
+}
+.touchzone {
+  position: absolute; bottom: 10px; width: 70px; height: 70px; border-radius: 50%;
+  background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.4);
+  display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 20;
+}
+#touchleft { left: 10px; } #touchright { left: 90px; } #touchjump { right: 10px; }
+
+/* ---------- Waiting tray ---------- */
+#traywrap { background: #0c0c20; border-top: 3px solid var(--neon); padding: 4px 8px 8px; }
+#traylabel { font-size: 10px; letter-spacing: 2px; color: #888; margin-bottom: 4px; }
+#tray { display: flex; gap: 8px; flex-wrap: wrap; min-height: 64px; }
+.traycard {
+  width: 210px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink);
+  border-left: 10px solid #999; padding: 4px 6px; font-size: 11px; position: relative; cursor: help;
+}
+.traycard .t-head { font-weight: bold; font-size: 11px; }
+.traycard .t-case { color: #555; font-size: 10px; }
+.traycard .t-bar { height: 7px; background: #ccc; border: 1px solid #999; margin-top: 3px; }
+.traycard .t-fill { height: 100%; background: #2a7; }
+.traycard .t-wd { font-size: 10px; margin-top: 2px; }
+.traycard .t-flag { color: #b00; font-weight: bold; }
+
+/* ---------- Screens ---------- */
+.screen {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,10,30,.92); padding: 16px; overflow: auto;
+}
+.paper {
+  background: var(--paper); color: var(--ink); border: 4px solid var(--ink);
+  box-shadow: 8px 8px 0 rgba(0,0,0,.6); padding: 24px; max-width: 640px; width: 100%;
+}
+.paper.wide { max-width: 760px; }
+.masthead { font-size: 42px; letter-spacing: 2px; text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 8px; }
+.tagline { text-align: center; font-style: italic; margin: 10px 0; }
+.blurb { font-size: 14px; line-height: 1.5; margin: 10px 0; }
+.headline { font-size: 26px; margin: 8px 0; text-transform: uppercase; }
+.kicker { font-size: 11px; letter-spacing: 3px; color: #a00; font-weight: bold; }
+.menurow { display: flex; gap: 10px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
+.menurow.small { font-size: 12px; }
+button {
+  font-family: inherit; font-size: 16px; font-weight: bold; cursor: pointer;
+  background: var(--ink); color: var(--paper); border: 3px solid var(--ink);
+  padding: 8px 16px; box-shadow: 4px 4px 0 rgba(0,0,0,.4);
+}
+button:active { transform: translate(2px,2px); box-shadow: 2px 2px 0 rgba(0,0,0,.4); }
+.hint { font-size: 11px; color: #555; margin-top: 10px; line-height: 1.5; }
+.disclaimer { font-size: 10px; color: #777; margin-top: 8px; font-style: italic; }
+#end-stats, #end-realstats { font-size: 13px; line-height: 1.7; margin: 10px 0; }
+#end-realstats { border-top: 2px dashed #999; padding-top: 8px; font-size: 11px; color: #444; }
+#codex-list .codex-entry { border: 2px solid var(--ink); margin: 8px 0; padding: 8px; }
+#codex-list .codex-entry.locked { opacity: .45; }
+#codex-list h3 { font-size: 14px; margin-bottom: 4px; }
+#codex-list p { font-size: 12px; line-height: 1.5; }
+#credits-body { font-size: 12px; line-height: 1.7; }
+#credits-body a { color: #0072B2; word-break: break-all; }
+#credits-body h3 { margin: 10px 0 4px; }
+.btn-back { margin-top: 12px; }

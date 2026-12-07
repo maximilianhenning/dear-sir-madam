@@ -1,0 +1,968 @@
+/* Dear Sir/Madam — core engine.
+ * Fixed-timestep loop, seeded RNG, canvas playfield + DOM HUD.
+ * Runs headless (canvas=null) for the simulation mode.
+ */
+window.DSM = window.DSM || {};
+
+DSM.Game = class Game {
+  constructor(opts) {
+    opts = opts || {};
+    this.W = 960; this.H = 540;
+    this.canvas = opts.canvas || null;
+    this.headless = !opts.canvas;
+    this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
+    this.seed = (opts.seed >>> 0) || ((Math.random() * 0xffffffff) >>> 0);
+    this.rng = new DSM.RNG(this.seed);
+    // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
+    this.daySeconds = opts.daySeconds || 2.0;
+    this.slowMul = opts.slow ? 0.75 : 1.0;
+    this.reducedMotion = !!opts.reducedMotion;
+    this.bot = null; // optional bot policy: fn(game) -> input
+    this.onEvent = opts.onEvent || null; // hook for sim/tests
+
+    this.input = { left: false, right: false, jump: false, send: false, clear: false, switchTo: -1 };
+    this.screen = 'title';
+    this.resetRunState();
+  }
+
+  resetRunState() {
+    const S = DSM.content.scenarios;
+    this.levelIndex = 0;
+    this.time = 0;                 // seconds since level start (spawner clock)
+    this.clock = new Date(S.storyStart); // working-day calendar clock
+    this.storyStart = new Date(S.storyStart);
+    this.storyDeadline = DSM.Calendar.addWorkingDays(this.storyStart, S.storyDeadlineWd);
+    this.speedMul = 1.0;
+    this.completedCycles = 0;
+    this.fragments = [];
+    this.particles = [];
+    this.spawnTimer = 1.0;
+    this.wind = 0;
+    this.player = { x: this.W / 2, y: this.H - 60 - 40, vx: 0, vy: 0, w: 26, h: 40, onGround: true, jumps: 0, maxJumps: 1, face: 1 };
+    this.activeSlot = 0;
+    this.requests = [];
+    this.stats = { sent: 0, full: 0, partial: 0, refused: 0, not_held: 0, confirmFiled: 0, words: 0, scoopBest: 0 };
+    this.combo = 0;
+    this.unlocks = new Set(JSON.parse(localStorage.getItem('dsm_unlocks') || '[]'));
+    this.ombudsmanUsed = false;
+    this.postalCards = 0;
+    this.levelDone = false;
+    this.runEnded = false;
+    this.endPublished = false;
+    this.tutorialScript = null;
+    this.tutorialT = 0;
+  }
+
+  /* ---------------- run / level flow ---------------- */
+
+  startRun() {
+    this.resetRunState();
+    this.startLevel(0);
+  }
+
+  startLevel(i) {
+    this.levelIndex = i;
+    const lvl = DSM.content.scenarios.levels[i];
+    this.level = lvl;
+    this.time = 0;
+    this.fragments = [];
+    this.levelDone = false;
+    this.ombudsmanUsed = false;
+    this.player.x = this.W / 2; this.player.vx = 0; this.player.vy = 0;
+    this.player.y = this.H - 100; this.player.jumps = 0; this.player.maxJumps = this.stats.sent > 0 ? 2 : 1;
+    // build the three request slots
+    const colors = ['blue', 'amber', 'magenta'];
+    this.requests = colors.map((c, idx) => ({
+      slot: idx, color: c, gaps: [], clutter: 0, state: 'drafting',
+      caseNo: null, sentClock: null, deadline: null, pausedUntil: null,
+      events: [], outcome: null, confirmDeadline: null, clarDeadline: null,
+      addrDeadline: null, holdingUntil: null, rerolled: false,
+      name: DSM.COLORS[c].name,
+    }));
+    // the scenario's primary request sits in its colour slot
+    const primary = this.requests[colors.indexOf(lvl.color)];
+    primary.gaps = Array.from({ length: lvl.gaps }, () => ({ text: null }));
+    primary.primary = true;
+    // the other two slots get smaller side requests (1–2 gaps) for score
+    this.requests.forEach(r => {
+      if (!r.primary) r.gaps = Array.from({ length: this.levelIndex === 0 ? 1 : 2 }, () => ({ text: null }));
+    });
+    this.activeSlot = colors.indexOf(lvl.color);
+    if (!this.headless && document.getElementById('slots')) this.buildSlots();
+    this.spawnTimer = 0.8;
+    if (lvl.scripted) {
+      // tutorial choreography: teach catch → dodge → complete
+      this.tutorialScript = [
+        { t: 1.0, type: 'build', color: 'blue' },
+        { t: 2.6, type: 'junk' },
+        { t: 4.2, type: 'build', color: 'blue' },
+        { t: 6.0, type: 'bonus', id: 'postal' },
+        { t: 7.5, type: 'build', color: 'amber' }, // wrong colour — dodge until switch
+        { t: 9.5, type: 'junk' },
+      ];
+      this.tutorialT = 0;
+    } else {
+      this.tutorialScript = null;
+    }
+    this.screen = 'play';
+    if (!this.headless) { this.showIntro(lvl); }
+    if (this.onEvent) this.onEvent({ type: 'level', level: i });
+  }
+
+  primaryRequest() { return this.requests.find(r => r.primary) || this.requests[0]; }
+  activeRequest() { return this.requests[this.activeSlot]; }
+
+  /* ---------------- main update (fixed dt) ---------------- */
+
+  update(dt) {
+    if (this.screen !== 'play' || this.runEnded) return;
+    dt *= this.slowMul;
+    this.time += dt;
+
+    // bot policy supplies input
+    if (this.bot) {
+      const bi = this.bot(this) || {};
+      Object.assign(this.input, bi);
+    }
+
+    // advance the working-day calendar clock (weekends/holidays don't count)
+    const gameMinPerSec = 480 / this.daySeconds;
+    this.clock = DSM.Calendar.tick(this.clock, dt * gameMinPerSec);
+
+    // story deadline
+    if (this.clock >= this.storyDeadline && !this.runEnded) {
+      this.endRun(false);
+      return;
+    }
+
+    this.updatePlayer(dt);
+    this.spawnFragments(dt);
+    this.updateFragments(dt);
+    this.updateRequests(dt);
+    this.checkLevelDone();
+    this.updateParticles(dt);
+
+    // consume one-shot inputs
+    this.input.jump = false; this.input.send = false; this.input.clear = false;
+    if (this.input.switchTo >= 0) { this.activeSlot = this.input.switchTo; this.input.switchTo = -1; if (!this.headless) DSM.audio.play(['blue','amber','magenta'][this.activeSlot]); }
+  }
+
+  updatePlayer(dt) {
+    const p = this.player;
+    const SPEED = 340;
+    const ACC = 2600, FRIC = 2200;
+    if (this.input.left) { p.vx -= ACC * dt; p.face = -1; }
+    if (this.input.right) { p.vx += ACC * dt; p.face = 1; }
+    if (!this.input.left && !this.input.right) {
+      const f = FRIC * dt;
+      p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
+    }
+    p.vx = Math.max(-SPEED, Math.min(SPEED, p.vx));
+    p.x += p.vx * dt;
+    p.x = Math.max(10, Math.min(this.W - 10 - p.w, p.x));
+
+    if (this.input.jump) {
+      if (p.onGround) { p.vy = -780; p.onGround = false; p.jumps = 1; }
+      else if (p.jumps < p.maxJumps) { p.vy = -680; p.jumps++; }
+    }
+    p.vy += 2200 * dt;
+    p.y += p.vy * dt;
+    const ground = this.H - 60 - p.h;
+    if (p.y >= ground) { p.y = ground; p.vy = 0; p.onGround = true; p.jumps = 0; }
+  }
+
+  /* ---------------- fragments ---------------- */
+
+  levelSpeed() { return this.level.baseSpeed * this.speedMul; }
+
+  spawnFragments(dt) {
+    // tutorial scripted spawns
+    if (this.tutorialScript) {
+      this.tutorialT += dt;
+      while (this.tutorialScript.length && this.tutorialScript[0].t <= this.tutorialT) {
+        const s = this.tutorialScript.shift();
+        this.spawnFragment(s.type, s.color, s.id);
+      }
+    }
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      const density = this.level.density * (1 + 0.15 * this.completedCycles);
+      this.spawnTimer = Math.max(0.35, 1.5 / density) * this.rng.range(0.7, 1.3);
+      const roll = this.rng.next();
+      if (roll < 0.55) {
+        // build fragment: mostly primary colour, some of the others
+        let color;
+        if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
+        else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
+        this.spawnFragment('build', color);
+      } else if (roll < 0.85) {
+        this.spawnFragment('junk');
+      } else if (roll < 0.94) {
+        this.spawnFragment('bonus');
+      } else {
+        this.spawnFragment('refusal');
+      }
+    }
+    // wind gusts from level 4 (printer-jet currents)
+    if (this.levelIndex >= 3) this.wind = Math.sin(this.time * 0.7) * 40 + Math.sin(this.time * 2.3) * 15;
+    else this.wind = 0;
+  }
+
+  spawnFragment(type, color, bonusId, spdMul) {
+    const F = DSM.content.fragments;
+    let text = '', w = 120, h = 34, id = null;
+    if (type === 'build') {
+      const item = this.rng.pick(F.build[color]);
+      text = item.text; id = item.id;
+      w = Math.min(230, 60 + text.length * 2.6); h = 30 + Math.ceil(text.length / 34) * 9;
+    } else if (type === 'junk') {
+      const item = this.rng.pick(F.junk);
+      text = item.text; id = item.id; w = Math.min(200, 60 + text.length * 2.6); h = 30;
+    } else if (type === 'bonus') {
+      const item = this.rng.pick(F.bonus);
+      id = item.id; text = item.name; w = 120; h = 34;
+    } else if (type === 'refusal') {
+      text = F.refusalText; w = 110; h = 30;
+    } else if (type === 'clarify') {
+      text = '? ' + (DSM.i18n.t('t_clarification').slice(0, 40)); w = 130; h = 34;
+    } else if (type === 'appeal') {
+      text = '⚖ ' + 'Confirmatory application — Art. 8'; w = 150; h = 34;
+    }
+    const vy = this.levelSpeed() * (spdMul || 1) * this.rng.range(0.9, 1.15);
+    const canSwitch = this.levelIndex >= 2 && type === 'build' && this.rng.chance(0.3); // rerouted fragment switches colour mid-fall
+    this.fragments.push({
+      type, color: color || null, id, text, w, h,
+      x: this.rng.range(30, this.W - 30 - w),
+      y: -h - 10,
+      vy, drift: this.rng.range(-12, 12),
+      rot: type === 'junk' ? this.rng.range(-0.3, 0.3) : 0,
+      switchColor: canSwitch ? this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== color)) : null,
+      dead: false,
+    });
+  }
+
+  updateFragments(dt) {
+    const p = this.player;
+    for (const f of this.fragments) {
+      f.y += f.vy * dt;
+      f.x += (f.drift + this.wind) * dt;
+      if (f.switchColor && f.y > this.H * 0.45) { f.color = f.switchColor; f.switchColor = null; } // "rerouted mid-fall"
+      if (f.x < 5 || f.x > this.W - 5 - f.w) f.drift *= -1;
+      // collision with player
+      if (!f.dead &&
+          p.x < f.x + f.w && p.x + p.w > f.x &&
+          p.y < f.y + f.h && p.y + p.h > f.y) {
+        this.collide(f);
+      }
+      if (f.y > this.H + 20) f.dead = true;
+    }
+    this.fragments = this.fragments.filter(f => !f.dead);
+  }
+
+  collide(f) {
+    const req = this.activeRequest();
+    const C = DSM.COLORS;
+    if (f.type === 'bonus') {
+      f.dead = true;
+      this.applyBonus(f.id);
+      DSM.audio.play('bonus');
+      return;
+    }
+    if (f.type === 'clarify') {
+      f.dead = true;
+      const r = this.requests.find(r => r.state === 'clarification' && r.color === f.color) ||
+                this.requests.find(r => r.state === 'clarification');
+      if (r) { r.state = 'waiting'; r.clarDeadline = null; this.toast('✔ ' + DSM.i18n.t('t_confirm_open')); }
+      return;
+    }
+    if (f.type === 'appeal') {
+      f.dead = true;
+      const r = this.requests.find(r => r.state === 'confirmatory');
+      if (r) this.lodgeConfirmatory(r);
+      return;
+    }
+    if (f.type === 'refusal') {
+      f.dead = true;
+      this.unlock('art4');
+      if (req.state === 'waiting' || req.state === 'clarification') {
+        // immediate Art. 4 exception event: clock pauses 5 working days
+        req.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
+        req.deadline = DSM.Calendar.addWorkingDays(req.deadline, 5);
+        this.toast('⚖ ' + DSM.i18n.t('t_refused').replace('{reason}', 'Art. 4 exception'));
+      } else {
+        req.clutter++;
+        this.toast('⚠ ' + DSM.i18n.t('t_clutter'));
+      }
+      DSM.audio.play('refusal');
+      this.combo = 0;
+      return;
+    }
+    // build or junk
+    if (f.type === 'build' && f.color === req.color && req.state === 'drafting') {
+      const gap = req.gaps.find(g => !g.text);
+      if (gap) {
+        gap.text = f.text;
+        f.dead = true;
+        this.combo++;
+        this.stats.words += f.text.split(/\s+/).length * 3;
+        if (this.combo % 5 === 0) { this.toast(DSM.i18n.t('t_scoop').replace('{n}', this.combo)); this.stats.scoopBest = Math.max(this.stats.scoopBest, this.combo); }
+        DSM.audio.play(req.color);
+        return;
+      }
+    }
+    // wrong colour build, or junk: clutter!
+    f.dead = true;
+    req.clutter++;
+    this.combo = 0;
+    this.toast(DSM.i18n.t('t_clutter'));
+    DSM.audio.play('junk');
+  }
+
+  applyBonus(id) {
+    const F = DSM.content.fragments;
+    const item = F.bonus.find(b => b.id === id);
+    const name = item ? item.name : id;
+    this.toast('✦ ' + name);
+    switch (id) {
+      case 'postal':
+        this.postalCards++;
+        // pre-empt any pending address demand
+        this.requests.forEach(r => { if (r.addrDeadline) { r.addrDeadline = null; this.toast('✔ address demand pre-empted'); } });
+        break;
+      case 'casestar': {
+        // speed up processing: halve remaining time on the active waiting request
+        const r = this.requests.find(r => r.state === 'waiting');
+        if (r && r.deadline > this.clock) {
+          const mid = new Date((this.clock.getTime() + r.deadline.getTime()) / 2);
+          r.deadline = mid;
+        }
+        break;
+      }
+      case 'badge1049':
+        this.unlock('documentsVsInfo');
+        // handled as documents request: cancel any holding message on active
+        this.requests.forEach(r => { r.events = r.events.filter(e => e.type !== 'holding'); });
+        break;
+      case 'ombudsman': {
+        this.unlock('ombudsman');
+        if (!this.ombudsmanUsed) {
+          this.ombudsmanUsed = true;
+          const stalled = this.requests.filter(r => r.state === 'waiting' || r.state === 'clarification')
+            .sort((a, b) => a.sentClock - b.sentClock)[0];
+          if (stalled) {
+            stalled.state = 'closed';
+            stalled.outcome = this.rng.chance(0.5) ? 'full' : 'partial';
+            this.registerOutcome(stalled);
+            this.toast('☎ ' + DSM.i18n.t('t_ombudsman'));
+          }
+        }
+        break;
+      }
+      case 'metoo': {
+        this.unlock('metoo');
+        const r = this.activeRequest();
+        const gap = r.gaps.find(g => !g.text);
+        if (gap && r.state === 'drafting') { gap.text = '“Me too” — reused answer (asktheeu.org)'; this.stats.words += 5; }
+        break;
+      }
+      case 'eraser': {
+        const r = this.activeRequest();
+        if (r.clutter > 0) r.clutter--;
+        break;
+      }
+    }
+  }
+
+  /* ---------------- requests: state machine ---------------- */
+
+  canSend(r) { return r && r.state === 'drafting' && r.clutter === 0 && r.gaps.every(g => g.text); }
+
+  sendRequest(r) {
+    if (!this.canSend(r)) return false;
+    r.state = 'waiting';
+    r.sentClock = new Date(this.clock.getTime());
+    r.caseNo = 'GESTDEM/2026/' + this.rng.int(1000, 9999);
+    r.deadline = DSM.Calendar.addWorkingDays(this.clock, 15); // Art. 7: 15 working days
+    r.events = [{ at: new Date(this.clock.getTime()), type: 'ack' }];
+    const p = this.level.profile;
+    if (this.rng.chance(p.address)) r.events.push({ at: DSM.Calendar.addWorkingDays(this.clock, 2), type: 'address' });
+    if (this.rng.chance(p.clarification)) r.events.push({ at: DSM.Calendar.addWorkingDays(this.clock, this.rng.int(3, 8)), type: 'clarification' });
+    if (this.rng.chance(p.extension)) r.events.push({ at: DSM.Calendar.addWorkingDays(this.clock, 5), type: 'extension' });
+    if (this.rng.chance(p.holding)) r.events.push({ at: new Date(r.deadline.getTime()), type: 'holding' });
+    r.events.push({ at: new Date(r.deadline.getTime()), type: 'reply' });
+    this.stats.sent++;
+    this.unlock('sent');
+    this.toast('✉ ' + DSM.i18n.t('t_ack').replace('{case}', r.caseNo));
+    if (this.onEvent) this.onEvent({ type: 'sent', slot: r.slot });
+    return true;
+  }
+
+  updateRequests(dt) {
+    for (const r of this.requests) {
+      // fire due events
+      while (r.events.length && r.events[0].at <= this.clock) {
+        const ev = r.events.shift();
+        this.fireEvent(r, ev);
+      }
+      // clarification window (7 working days)
+      if (r.state === 'clarification' && r.clarDeadline && this.clock >= r.clarDeadline) {
+        r.state = 'closed'; r.outcome = 'closed_clarification';
+        this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
+      }
+      // address demand auto-resolves after 7 wd if no postal card was used (friction!)
+      if (r.addrDeadline && this.clock >= r.addrDeadline) {
+        r.addrDeadline = null;
+        this.toast('✔ address provided — clock resumes');
+      }
+      // confirmatory window (15 working days)
+      if (r.state === 'confirmatory' && r.confirmDeadline && this.clock >= r.confirmDeadline) {
+        r.state = 'closed'; r.outcome = 'refused';
+        this.registerOutcome(r);
+        this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
+      }
+    }
+    // handle send/clear inputs for the active request
+    const r = this.activeRequest();
+    if (this.input.send) { if (this.canSend(r)) this.sendRequest(r); }
+    if (this.input.clear && r.clutter > 0) r.clutter--;
+  }
+
+  fireEvent(r, ev) {
+    switch (ev.type) {
+      case 'ack': break; // toast already shown at send
+      case 'address':
+        this.unlock('address');
+        if (this.postalCards > 0) { this.postalCards--; this.toast('✔ ' + DSM.i18n.t('t_address') + ' (pre-empted by Postal Address Card)'); }
+        else { r.addrDeadline = DSM.Calendar.addWorkingDays(this.clock, 7); this.toast('⚠ ' + DSM.i18n.t('t_address')); }
+        break;
+      case 'clarification':
+        if (r.state === 'waiting') {
+          this.unlock('clarification');
+          r.state = 'clarification';
+          r.clarDeadline = DSM.Calendar.addWorkingDays(this.clock, 7); // 7 working days to respond
+          this.toast('? ' + DSM.i18n.t('t_clarification'));
+          for (let i = 0; i < 3; i++) this.spawnFragment('clarify', r.color, null, 0.55);
+        }
+        break;
+      case 'extension':
+        this.unlock('extension');
+        r.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 15);
+        r.deadline = DSM.Calendar.addWorkingDays(r.deadline, 15); // single extension, Art. 7(3)
+        r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.deadline.getTime()), type: 'reply' }]);
+        this.toast('⏸ ' + DSM.i18n.t('t_extension'));
+        break;
+      case 'holding':
+        this.unlock('silence');
+        r.holdingUntil = DSM.Calendar.addWorkingDays(this.clock, 10);
+        r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.holdingUntil.getTime()), type: 'reply' }]);
+        this.toast('… ' + DSM.i18n.t('t_holding'));
+        break;
+      case 'reply':
+        if (r.state === 'waiting') this.reply(r);
+        break;
+    }
+  }
+
+  reply(r) {
+    const p = r.rerolled
+      ? { full: 0.30, partial: 0.50, refused: 0.10, not_held: 0.10 }
+      : this.level.profile;
+    const roll = this.rng.next();
+    let acc = 0, outcome = 'not_held';
+    for (const k of ['full', 'partial', 'refused', 'not_held']) {
+      acc += p[k];
+      if (roll < acc) { outcome = k; break; }
+    }
+    if (outcome === 'refused') {
+      // Art. 8: 15-working-day window for a confirmatory application
+      this.unlock('confirmatory');
+      r.state = 'confirmatory';
+      r.confirmDeadline = DSM.Calendar.addWorkingDays(this.clock, 15);
+      r.events = [];
+      const reason = this.rng.pick(['international relations', 'privacy (Art. 4(1)(b))', 'commercial interests', 'decision-making space (Art. 4(3))']);
+      this.toast('✖ ' + DSM.i18n.t('t_refused').replace('{reason}', reason));
+      this.spawnFragment('appeal', r.color, null, 0.5);
+      this.spawnFragment('appeal', r.color, null, 0.5);
+      if (this.onEvent) this.onEvent({ type: 'refusal', slot: r.slot });
+    } else {
+      r.state = 'closed';
+      r.outcome = outcome;
+      this.registerOutcome(r);
+      if (outcome === 'not_held' && this.rng.chance(0.5)) this.toast('↪ ' + DSM.i18n.t('t_reroute'));
+    }
+  }
+
+  lodgeConfirmatory(r) {
+    this.stats.confirmFiled++;
+    r.state = 'waiting';
+    r.rerolled = true;
+    r.confirmDeadline = null;
+    r.deadline = DSM.Calendar.addWorkingDays(this.clock, 15);
+    r.events = [{ at: new Date(r.deadline.getTime()), type: 'reply' }];
+    this.toast('⚖ ' + DSM.i18n.t('t_confirm_open'));
+    if (this.onEvent) this.onEvent({ type: 'confirmatory', slot: r.slot });
+  }
+
+  registerOutcome(r) {
+    if (r.outcome === 'full') { this.stats.full++; this.stats.words += 120; DSM.audio.jingle(); this.burst(r); }
+    else if (r.outcome === 'partial') { this.stats.partial++; this.stats.words += 60; }
+    else if (r.outcome === 'refused') { this.stats.refused++; }
+    else if (r.outcome === 'not_held') { this.stats.not_held++; }
+    if (this.onEvent) this.onEvent({ type: 'outcome', outcome: r.outcome, slot: r.slot });
+  }
+
+  checkLevelDone() {
+    if (this.levelDone) return;
+    const p = this.primaryRequest();
+    if (p.state === 'closed') {
+      this.levelDone = true;
+      this.completedCycles++;
+      this.speedMul *= 1.12; // +12% fall speed per completed request cycle
+      this.toast('★ ' + DSM.i18n.t('t_leveldone'));
+      if (this.stats.full + this.stats.partial > this.stats.sent - 1 && this.player.maxJumps < 2) {
+        this.player.maxJumps = 2;
+        if (!this.headless) this.toast('⤴ ' + DSM.i18n.t('t_doublejump'));
+      }
+      const next = this.levelIndex + 1;
+      if (next < DSM.content.scenarios.levels.length) {
+        if (this.headless) this.startLevel(next);
+        else setTimeout(() => { if (!this.runEnded) this.startLevel(next); }, 1200);
+      } else {
+        this.endRun(this.stats.full + this.stats.partial >= 3);
+      }
+    }
+  }
+
+  endRun(published) {
+    if (this.runEnded) return;
+    this.runEnded = true;
+    this.endPublished = published;
+    this.screen = 'end';
+    this.unlock('end');
+    localStorage.setItem('dsm_unlocks', JSON.stringify(Array.from(this.unlocks)));
+    const key = 'dsm_high';
+    const prev = parseInt(localStorage.getItem(key) || '0', 10);
+    if (this.stats.words > prev) localStorage.setItem(key, String(this.stats.words));
+    this.stats.high = Math.max(prev, this.stats.words);
+    if (this.onEvent) this.onEvent({ type: 'end', published, stats: this.stats, seed: this.seed });
+    if (!this.headless) this.showEnd();
+  }
+
+  unlock(id) {
+    if (!this.unlocks.has(id)) {
+      this.unlocks.add(id);
+      localStorage.setItem('dsm_unlocks', JSON.stringify(Array.from(this.unlocks)));
+      const entry = DSM.content.rights.entries.find(e => e.id === id);
+      if (entry) this.toast('📖 ' + DSM.i18n.t('t_rights').replace('{title}', entry.title));
+    }
+  }
+
+  /* ---------------- particles / fx ---------------- */
+  burst(r) {
+    if (this.reducedMotion) return;
+    for (let i = 0; i < 30; i++) {
+      this.particles.push({
+        x: this.rng.range(100, this.W - 100), y: this.H - 80,
+        vx: this.rng.range(-60, 60), vy: this.rng.range(-320, -120),
+        life: this.rng.range(0.8, 1.6), color: this.rng.pick(['#000', '#333', '#666']),
+      });
+    }
+  }
+  updateParticles(dt) {
+    for (const pt of this.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 500 * dt; pt.life -= dt; }
+    this.particles = this.particles.filter(pt => pt.life > 0);
+  }
+
+  /* ---------------- helpers ---------------- */
+  toast(msg) {
+    if (this.headless) return;
+    const box = document.getElementById('toasts');
+    if (!box) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+    while (box.children.length > 5) box.firstChild.remove();
+  }
+
+  wdRemaining(deadline) {
+    if (!deadline) return 0;
+    const d = DSM.Calendar.workingDaysBetween(this.clock, deadline);
+    const h = this.clock.getHours() + this.clock.getMinutes() / 60;
+    const frac = Math.max(0, Math.min(1, (17 - h) / 8));
+    return d + frac;
+  }
+
+  /* ================= UI (non-headless) ================= */
+
+  attachUI() {
+    if (this.headless) return;
+    this.buildSlots();
+    document.querySelectorAll('.screen .btn-back').forEach(b => b.addEventListener('click', () => this.showScreen('title')));
+    document.getElementById('btn-start').addEventListener('click', () => { DSM.audio.unlock(); this.startRun(); this.showScreen(null); });
+    document.getElementById('btn-intro-go').addEventListener('click', () => this.showScreen(null));
+    document.getElementById('btn-again').addEventListener('click', () => { this.startRun(); this.showScreen(null); });
+    document.getElementById('btn-title').addEventListener('click', () => this.showScreen('title'));
+    document.getElementById('btn-codex').addEventListener('click', () => { this.buildCodex(); this.showScreen('codex'); });
+    document.getElementById('btn-credits').addEventListener('click', () => { this.buildCredits(); this.showScreen('credits'); });
+    this.attachInput();
+    this.hudTimer = 0;
+  }
+
+  showScreen(name) {
+    this.screen = name || 'play';
+    ['title', 'intro', 'end', 'codex', 'credits'].forEach(s => {
+      const el = document.getElementById('screen-' + s);
+      if (el) el.classList.toggle('hidden', s !== name);
+    });
+    const inGame = !name;
+    document.getElementById('hud').classList.toggle('hidden', !inGame);
+    document.getElementById('traywrap').classList.toggle('hidden', !inGame);
+    const touch = 'ontouchstart' in window;
+    document.querySelectorAll('.touchzone').forEach(z => z.classList.toggle('hidden', !inGame || !touch));
+  }
+
+  showIntro(lvl) {
+    document.getElementById('intro-kicker').textContent = DSM.i18n.t(lvl.titleKey);
+    document.getElementById('intro-headline').textContent = DSM.i18n.t(lvl.headlineKey);
+    document.getElementById('intro-text').textContent = DSM.i18n.t(lvl.id === 'secret-drawers' ? 'lvl4Intro' : lvl.titleKey.replace('Title', 'Intro'));
+    this.showScreen('intro');
+  }
+
+  showEnd() {
+    const t = DSM.i18n.t.bind(DSM.i18n);
+    document.getElementById('end-headline').textContent = t(this.endPublished ? 'end_published' : 'end_missed');
+    document.getElementById('end-stats').innerHTML = [
+      t('stat_documents').replace('{n}', this.stats.full),
+      t('stat_partial').replace('{n}', this.stats.partial),
+      t('stat_refused').replace('{n}', this.stats.refused),
+      t('stat_notheld').replace('{n}', this.stats.not_held),
+      t('stat_confirm').replace('{n}', this.stats.confirmFiled),
+      t('stat_words').replace('{n}', this.stats.words),
+      t('stat_highscore').replace('{n}', this.stats.high).replace('{seed}', this.seed),
+      t('stat_seed').replace('{seed}', this.seed),
+    ].join('<br>');
+    document.getElementById('end-realstats').textContent = t('realstats');
+    this.showScreen('end');
+  }
+
+  buildCodex() {
+    const list = document.getElementById('codex-list');
+    list.innerHTML = '';
+    for (const e of DSM.content.rights.entries) {
+      const unlocked = this.unlocks.has(e.id);
+      const div = document.createElement('div');
+      div.className = 'codex-entry' + (unlocked ? '' : ' locked');
+      div.innerHTML = '<h3>' + (unlocked ? e.title : '？？？') + '</h3><p>' + (unlocked ? e.text : '—') + '</p>';
+      list.appendChild(div);
+    }
+  }
+
+  buildCredits() {
+    const t = DSM.i18n.t.bind(DSM.i18n);
+    const links = [
+      [t('eurlex'), 'https://eur-lex.europa.eu/legal-content/EN/LSU/?uri=oj%3AJOL_2001_145_R_0043_01'],
+      [t('askTheEU'), 'https://www.asktheeu.org'],
+      [t('askTheEUBlog'), 'https://blog.asktheeu.org'],
+      [t('survey'), 'https://blog.asktheeu.org/2020/04/asktheeu-org-user-survey/'],
+      [t('councilReport'), 'https://www.access-info.org/2014-05-19/council-report-2013/'],
+      [t('makingReality'), 'https://www.access-info.org/wp-content/uploads/Making-the-Right-to-EU-Documents-a-Reality_-Recommendations-on-Implementing-Regulation-1049-3.pdf'],
+      [t('guide'), 'https://www.democracyrally.eu/wp-content/uploads/2023/05/EUDR_Guide-on-access-to-EU-documents.pdf'],
+      [t('ombudsman'), 'https://www.ombudsman.europa.eu/en/decision/en/11189'],
+    ];
+    document.getElementById('credits-body').innerHTML =
+      '<p>' + t('creditsIntro') + '</p><h3>' + t('sourcesTitle') + '</h3>' +
+      links.map(l => '<a href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a><br>' + l[1]).join('<br>') +
+      '<p class="disclaimer">' + t('creditsDisclaimer') + '</p>';
+  }
+
+  buildSlots() {
+    const slots = document.getElementById('slots');
+    slots.innerHTML = '';
+    this.requests.forEach((r, i) => {
+      const C = DSM.COLORS[r.color];
+      const div = document.createElement('div');
+      div.className = 'slot';
+      div.style.color = C.hex;
+      div.dataset.slot = i;
+      div.innerHTML =
+        '<span class="sym">' + C.sym + '</span><span class="slotname">' + r.name + '</span>' +
+        '<button class="sendbtn" data-i18n="send"></button>' +
+        '<div class="gaps"></div><div class="slotstate"></div>';
+      div.addEventListener('click', e => {
+        if (e.target.classList.contains('sendbtn')) { this.input.send = true; }
+        else { this.activeSlot = i; }
+      });
+      slots.appendChild(div);
+    });
+    DSM.i18n.apply(slots);
+  }
+
+  updateHUD() {
+    if (this.headless) return;
+    const t = DSM.i18n.t.bind(DSM.i18n);
+    document.getElementById('editordate').textContent = '🕰 ' + DSM.Calendar.fmt(this.clock);
+    const total = DSM.content.scenarios.storyDeadlineWd;
+    const elapsed = DSM.Calendar.workingDaysBetween(this.storyStart, this.clock);
+    document.getElementById('deadlinefill').style.width = Math.max(0, 100 * (1 - elapsed / total)) + '%';
+    document.getElementById('wordcount').textContent = this.stats.words + ' ' + t('words');
+    const slots = document.getElementById('slots').children;
+    this.requests.forEach((r, i) => {
+      const div = slots[i];
+      if (!div) return;
+      div.classList.toggle('active', i === this.activeSlot);
+      div.classList.toggle('ready', this.canSend(r));
+      const gaps = div.querySelector('.gaps');
+      gaps.innerHTML = '';
+      r.gaps.forEach(g => {
+        const pip = document.createElement('div');
+        pip.className = 'gap' + (g.text ? ' filled' : '');
+        gaps.appendChild(pip);
+      });
+      for (let k = 0; k < r.clutter; k++) {
+        const pip = document.createElement('div');
+        pip.className = 'gap clutter';
+        gaps.appendChild(pip);
+      }
+      const st = div.querySelector('.slotstate');
+      let label = t('state_' + (r.state === 'closed' ? 'closed' : r.state));
+      if (r.state === 'waiting' || r.state === 'clarification' || r.state === 'confirmatory') {
+        const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
+        label += ' · ' + rem.toFixed(1) + ' wd';
+        if (r.pausedUntil && r.pausedUntil > this.clock) label += ' ⏸';
+        if (r.addrDeadline) label += ' ✉addr';
+      }
+      st.textContent = (r.caseNo ? r.caseNo + ' — ' : '') + label;
+    });
+    // waiting tray
+    const tray = document.getElementById('tray');
+    tray.innerHTML = '';
+    for (const r of this.requests) {
+      if (r.state === 'drafting' || r.state === 'closed') continue;
+      const C = DSM.COLORS[r.color];
+      const card = document.createElement('div');
+      card.className = 'traycard';
+      card.style.borderLeftColor = C.hex;
+      const total = 15;
+      const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
+      const fill = Math.max(0, Math.min(100, 100 * (1 - rem / total)));
+      let flag = '';
+      if (r.state === 'clarification') flag = '<span class="t-flag">?</span> ';
+      if (r.state === 'confirmatory') flag = '<span class="t-flag">⚖</span> ';
+      if (r.pausedUntil && r.pausedUntil > this.clock) flag += '<span class="t-flag">⏸</span> ';
+      if (r.addrDeadline) flag += '<span class="t-flag">✉</span> ';
+      card.innerHTML =
+        '<div class="t-head">' + flag + C.sym + ' ' + r.name + '</div>' +
+        '<div class="t-case">' + (r.caseNo || '') + '</div>' +
+        '<div class="t-bar"><div class="t-fill" style="width:' + fill + '%"></div></div>' +
+        '<div class="t-wd">' + DSM.i18n.t('state_' + r.state) + ' — ' + rem.toFixed(1) + ' wd left · ' + DSM.Calendar.fmt(this.clock) + '</div>';
+      card.addEventListener('mouseenter', ev => this.showTooltip(ev, r));
+      card.addEventListener('mouseleave', () => document.getElementById('tooltip').classList.add('hidden'));
+      tray.appendChild(card);
+    }
+  }
+
+  showTooltip(ev, r) {
+    const tip = document.getElementById('tooltip');
+    const hints = {
+      waiting: 'Art. 7: reply within 15 working days. Weekends & EU holidays do not count.',
+      clarification: 'Art. 6/7 practice: respond within 7 working days or the request closes.',
+      confirmatory: 'Art. 8: after a refusal you have 15 working days to ask for a review.',
+    };
+    tip.textContent = hints[r.state] || '';
+    tip.style.left = Math.min(ev.clientX + 12, window.innerWidth - 320) + 'px';
+    tip.style.top = (ev.clientY + 12) + 'px';
+    tip.classList.remove('hidden');
+  }
+
+  /* ---------------- input ---------------- */
+
+  attachInput() {
+    const keymap = {
+      ArrowLeft: 'left', KeyA: 'left',
+      ArrowRight: 'right', KeyD: 'right',
+      Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump',
+      Enter: 'send', KeyX: 'clear',
+      Digit1: 's0', Digit2: 's1', Digit3: 's2',
+      KeyQ: 's0', KeyW: 's1', KeyE: 's2',
+    };
+    window.addEventListener('keydown', e => {
+      if (this.screen !== 'play') return;
+      const k = keymap[e.code];
+      if (!k) return;
+      e.preventDefault();
+      if (k === 'left') this.input.left = true;
+      else if (k === 'right') this.input.right = true;
+      else if (k === 'jump') this.input.jump = true;
+      else if (k === 'send') this.input.send = true;
+      else if (k === 'clear') this.input.clear = true;
+      else if (k[0] === 's') this.input.switchTo = parseInt(k[1], 10);
+    });
+    window.addEventListener('keyup', e => {
+      const k = keymap[e.code];
+      if (k === 'left') this.input.left = false;
+      else if (k === 'right') this.input.right = false;
+    });
+    // touch zones
+    const bind = (id, prop) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', e => { e.preventDefault(); this.input[prop] = true; if (prop === 'jump') this.input.jump = true; });
+      el.addEventListener('pointerup', () => { this.input[prop] = false; });
+      el.addEventListener('pointerleave', () => { this.input[prop] = false; });
+    };
+    bind('touchleft', 'left'); bind('touchright', 'right'); bind('touchjump', 'jump');
+  }
+
+  pollGamepad() {
+    if (!navigator.getGamepads || this.headless) return;
+    const gp = navigator.getGamepads()[0];
+    if (!gp) return;
+    const ax = gp.axes[0] || 0;
+    this.input.left = ax < -0.3 || gp.buttons[14] && gp.buttons[14].pressed;
+    this.input.right = ax > 0.3 || gp.buttons[15] && gp.buttons[15].pressed;
+    if (gp.buttons[0] && gp.buttons[0].pressed) this.input.jump = true;
+    if (gp.buttons[2] && gp.buttons[2].pressed) this.input.send = true;
+    if (gp.buttons[3] && gp.buttons[3].pressed) this.input.clear = true;
+    if (gp.buttons[5] && gp.buttons[5].pressed && !this._gpSwitch) { this.input.switchTo = (this.activeSlot + 1) % 3; this._gpSwitch = true; }
+    if (!(gp.buttons[5] && gp.buttons[5].pressed)) this._gpSwitch = false;
+  }
+
+  /* ---------------- render ---------------- */
+
+  render() {
+    if (this.headless || !this.ctx) return;
+    const ctx = this.ctx;
+    // sky
+    const g = ctx.createLinearGradient(0, 0, 0, this.H);
+    g.addColorStop(0, '#23235a'); g.addColorStop(1, '#3a2a6a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, this.W, this.H);
+    // stars
+    ctx.fillStyle = '#ffffff88';
+    for (let i = 0; i < 40; i++) ctx.fillRect((i * 173) % this.W, (i * 97) % 200, 2, 2);
+    // Brussels skyline silhouette (Berlaymont-ish tower)
+    ctx.fillStyle = '#15152e';
+    ctx.fillRect(0, this.H - 160, 90, 160); ctx.fillRect(120, this.H - 120, 70, 120);
+    ctx.fillRect(this.W - 200, this.H - 180, 60, 180); ctx.fillRect(this.W - 120, this.H - 130, 90, 130);
+    ctx.fillRect(700, this.H - 150, 50, 150);
+    ctx.fillStyle = '#ffd70033';
+    for (let i = 0; i < 30; i++) ctx.fillRect((i * 61) % this.W, this.H - 170 + (i * 37) % 150, 4, 5);
+    // ground
+    ctx.fillStyle = '#101024'; ctx.fillRect(0, this.H - 60, this.W, 60);
+    ctx.fillStyle = '#00f0ff'; ctx.fillRect(0, this.H - 60, this.W, 3);
+
+    // fragments
+    for (const f of this.fragments) this.drawFragment(ctx, f);
+    // player (only once a run exists)
+    if (this.requests && this.requests.length) this.drawPlayer(ctx);
+    // particles (redacted bars rising on full disclosure)
+    for (const pt of this.particles) {
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x, pt.y, 14, 5);
+    }
+  }
+
+  drawFragment(ctx, f) {
+    ctx.save();
+    ctx.translate(f.x + f.w / 2, f.y + f.h / 2);
+    ctx.rotate(f.rot);
+    const C = f.color ? DSM.COLORS[f.color] : null;
+    if (f.type === 'refusal') {
+      ctx.fillStyle = '#d40000';
+      ctx.strokeStyle = '#7a0000'; ctx.lineWidth = 3;
+      ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(f.text, 0, 5);
+    } else if (f.type === 'bonus') {
+      ctx.shadowColor = '#ffe600'; ctx.shadowBlur = 16;
+      ctx.fillStyle = '#fff8d0'; ctx.strokeStyle = '#e6a800'; ctx.lineWidth = 3;
+      ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h); ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#7a5200'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
+      this.wrapText(ctx, '✦ ' + f.text, 0, -2, f.w - 8, 10);
+    } else {
+      // paper
+      ctx.fillStyle = f.type === 'junk' ? '#c9b8a0' : '#fdf6e3';
+      ctx.strokeStyle = C ? C.hex : '#8a7a5a';
+      ctx.lineWidth = 3;
+      ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      if (f.type === 'junk') { ctx.fillStyle = '#6b4f2a55'; ctx.beginPath(); ctx.arc(f.w / 5, -f.h / 5, 6, 0, 7); ctx.fill(); }
+      if (C) { ctx.fillStyle = C.hex; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillText(C.sym, -f.w / 2 + 4, -f.h / 2 + 12); }
+      ctx.fillStyle = '#222'; ctx.font = '8px monospace'; ctx.textAlign = 'left';
+      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 16 : 4), -f.h / 2 + 11, f.w - (C ? 20 : 8), 9);
+    }
+    ctx.restore();
+  }
+
+  wrapText(ctx, text, x, y, maxW, lh) {
+    const words = text.split(' ');
+    let line = '', yy = y;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { ctx.fillText(line, x, yy); line = w; yy += lh; }
+      else line = test;
+    }
+    if (line) ctx.fillText(line, x, yy);
+  }
+
+  drawPlayer(ctx) {
+    const p = this.player;
+    const C = DSM.COLORS[this.activeRequest().color];
+    ctx.save();
+    ctx.translate(p.x + p.w / 2, p.y + p.h);
+    if (p.face < 0) ctx.scale(-1, 1);
+    // legs
+    ctx.fillStyle = '#2b2b40';
+    ctx.fillRect(-10, -14, 8, 14); ctx.fillRect(3, -14, 8, 14);
+    // trench coat
+    ctx.fillStyle = '#8a6d4b';
+    ctx.fillRect(-12, -32, 25, 20);
+    // head
+    ctx.fillStyle = '#f0c8a0';
+    ctx.fillRect(-8, -42, 17, 11);
+    // hair
+    ctx.fillStyle = '#4a2f1d';
+    ctx.fillRect(-8, -45, 17, 4);
+    // scarf / press lanyard in active colour
+    ctx.fillStyle = C.hex;
+    ctx.fillRect(-11, -31, 23, 4);
+    // press badge
+    ctx.fillStyle = '#fff'; ctx.fillRect(6, -28, 6, 8);
+    // laptop bag
+    ctx.fillStyle = '#333'; ctx.fillRect(-18, -26, 7, 12);
+    ctx.restore();
+  }
+
+  /* ---------------- frame loop ---------------- */
+
+  start() {
+    if (this.headless) return;
+    const DT = 1 / 60;
+    let last = performance.now(), acc = 0;
+    // setTimeout-driven loop: rAF never fires in some headless environments
+    // without a compositor, and setTimeout works everywhere.
+    const frame = () => {
+      try {
+        const now = performance.now();
+        acc += Math.min(0.1, (now - last) / 1000);
+        last = now;
+        let steps = 0;
+        while (acc >= DT && steps < 5) {
+          this.pollGamepad();
+          this.update(DT);
+          acc -= DT; steps++;
+        }
+        this.render();
+        this.hudTimer += 1;
+        if (this.hudTimer % 6 === 0) this.updateHUD();
+      } catch (e) {
+        if (window.__errors) window.__errors.push(String(e && e.message || e));
+      }
+      setTimeout(frame, 16);
+    };
+    setTimeout(frame, 16);
+  }
+};
