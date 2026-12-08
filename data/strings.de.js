@@ -7,6 +7,7 @@ DSM_STRINGS["de"] = {
   "credits": "CREDITS & QUELLEN",
   "language": "Sprache",
   "reducedMotion": "Reduzierte Bewegung",
+  "music": "Musik",
   "slowMode": "Langsammodus (0,75× Tempo)",
   "controlsHint": "Steuerung: ←/→ oder A/D laufen · Z / Leertaste / ↑ springen · Fetzen füllen automatisch den Antrag ihrer Farbe · ein vollständiger Brief wird automatisch versandt · weiche Müll aus · ein roter Reisswolf reisst einen ausgefüllten Teil heraus, ein grülner (bei Ballast) entfernt Ballast · Gamepad und Touch unterstützt.",
   "disclaimer": "Fälle aus echten Anfragemustern von asktheeu.org dramatisiert. Lernspiel — keine Rechtsberatung.",

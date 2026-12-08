@@ -163,15 +163,16 @@ DSM.Game = class Game {
     if (this.onEvent) this.onEvent({ type: 'level', level: -1 });
   }
 
-  // answered request: days are added to the calendar
-  addCalendar() {
-    this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, this.CAL_DAYS);
+  // answered request: days are added to the calendar, weighted by how good the answer was
+  addCalendar(days) {
+    days = days || this.CAL_DAYS;
+    this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, days);
     if (!this.headless) {
       const box = document.getElementById('clockbox');
       if (box) {
         const el = document.createElement('div');
         el.className = 'floatd';
-        el.textContent = '+5d';
+        el.textContent = '+' + days + 'd';
         box.appendChild(el);
         setTimeout(() => el.remove(), 1100);
       }
@@ -293,7 +294,7 @@ DSM.Game = class Game {
         } else if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
         else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
         this.spawnFragment('build', color, null, null, part);
-      } else if (roll < 0.80) {
+      } else if (roll < 0.73) {
         // while requests carry clutter, some junk turns into green shredders (self-balancing)
         if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
         else this.spawnFragment('junk');
@@ -447,10 +448,10 @@ DSM.Game = class Game {
     if (f.type === 'shredder') {
       f.dead = true;
       if (this.shredderHelpful()) {
-        // green: tears a random clutter fragment out of a request
+        // green: shreds ALL clutter out of one request
         const cluttered = this.requests.filter(r => r.clutter > 0);
         const r = this.rng.pick(cluttered);
-        r.clutter--;
+        r.clutter = 0;
         r._fx = { type: 'good', until: this.time + 0.6 };
         DSM.audio.play('shredder');
       } else {
@@ -667,9 +668,9 @@ DSM.Game = class Game {
     const seal = seals[r.outcome];
     if (seal && r.state === 'closed') this.outcomeFlash = { slot: r.slot, sym: seal[0], key: seal[1], until: this.time + 2 };
     if (!this.useLevels && r.state === 'closed') {
-      // endless mode: an answered request adds a new calendar week, ramps difficulty,
-      // and the slot goes back to drafting a fresh letter
-      this.addCalendar();
+      // endless mode: an answered request adds calendar days (better answer = more days),
+      // ramps difficulty, and the slot goes back to drafting a fresh letter
+      this.addCalendar({ full: 10, partial: 5, not_held: 3, refused: 2 }[r.outcome] || 0);
       this.completedCycles++;
       this.speedMul = Math.min(2.2, this.speedMul * 1.03);
       if (this.player.maxJumps < 2 && this.stats.full + this.stats.partial > 0) {

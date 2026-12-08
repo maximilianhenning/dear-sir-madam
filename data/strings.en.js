@@ -7,6 +7,7 @@ DSM_STRINGS["en"] = {
   "credits": "CREDITS & SOURCES",
   "language": "Language",
   "reducedMotion": "Reduced motion",
+  "music": "Music",
   "slowMode": "Slow mode (0.75× speed)",
   "controlsHint": "Controls: ←/→ or A/D to run · Z / Space / ↑ to jump · fragments fill the request of their own colour automatically · a complete letter files itself automatically · dodge junk · a red shredder tears out a filled part, a green one (while you have clutter) removes clutter · Gamepad and touch supported.",
   "disclaimer": "Cases dramatised from real request patterns on asktheeu.org. Educational game — not legal advice.",

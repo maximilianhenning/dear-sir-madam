@@ -30,6 +30,11 @@
     }
     const chkMotion = document.getElementById('chk-motion');
     const chkSpeed = document.getElementById('chk-speed');
+    const chkMusic = document.getElementById('chk-music');
+    if (chkMusic) {
+      chkMusic.checked = DSM.audio.musicEnabled();
+      chkMusic.addEventListener('change', () => DSM.audio.setMusic(chkMusic.checked));
+    }
 
     const seed = q.get('seed') ? (parseInt(q.get('seed'), 10) >>> 0) : undefined;
     const daySeconds = q.get('daySeconds') ? parseFloat(q.get('daySeconds')) : undefined;

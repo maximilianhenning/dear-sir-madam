@@ -7,6 +7,7 @@ DSM_STRINGS["fr"] = {
   "credits": "CRÉDITS & SOURCES",
   "language": "Langue",
   "reducedMotion": "Mouvements réduits",
+  "music": "Musique",
   "slowMode": "Mode lent (vitesse ×0,75)",
   "controlsHint": "Contrôles : ←/→ ou A/D pour courir · Z / Espace / ↑ pour sauter (double saut après la première réussite) · les fragments remplissent automatiquement la demande de leur couleur · une lettre complète part automatiquement · esquivez les mauvais · un broyeur rouge arrache une partie remplie, un vert (en présence de faux documents) en retire · Manette et tactile supportées.",
   "disclaimer": "Cas dramatisés à partir de demandes réelles d'asktheeu.org. Jeu éducatif — pas un conseil juridique.",

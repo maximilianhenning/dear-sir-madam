@@ -14,7 +14,7 @@ global.document = { getElementById: () => null };
 try { global.navigator = {}; } catch (e) { /* node >=21 defines a read-only navigator; the headless engine never touches it */ }
 
 for (const f of [
-  'data/fragments.js', 'data/scenarios.js', 'data/rights.js',
+  'data/fragments.js', 'data/scenarios.js', 'data/rights.js', 'data/music.js',
   'data/strings.en.js', 'data/strings.fr.js', 'data/strings.de.js', 'data/strings.es.js',
   'js/rng.js', 'js/calendar.js', 'js/i18n.js', 'js/audio.js',
   'js/content.js', 'js/game.js', 'js/sim.js',
@@ -95,8 +95,9 @@ function check(name, cond, detail) {
   f = g.fragments[0];
   g.player.x = f.x; g.player.y = f.y - 10;
   g.update(1 / 30);
-  check('green shredder removes clutter instead',
-    g.requests.some(r => r.clutter === 1) && g.requests.every(r => r.gaps.every(gp => gp.text)));
+  check('green shredder removes ALL clutter on a request',
+    g.requests.some(r => r.clutter === 0) && g.requests.every(r => r.gaps.every(gp => gp.text)) &&
+    g.requests.every(r => r.clutter === 0 || r.clutter === 2));
 
   // colour-routed fill: a fragment lands in its own colour's request
   g.requests.forEach(r => g.respawnRequest(r)); // fresh drafting letters for all slots
@@ -108,6 +109,24 @@ function check(name, cond, detail) {
   const amber = g.requests.find(r => r.color === 'amber');
   check('amber fragment fills the amber request',
     amber.gaps.some(gp => gp.part === 'intro' && gp.text === f.text));
+
+  // background music: the embedded Ode to Joy parses and looks sane
+  console.log('music:');
+  const D = window.DSM_DATA || {};
+  const b64 = D.music && D.music.base64;
+  check('music data embedded', !!b64);
+  if (b64) {
+    const bin = Buffer.from(b64, 'base64');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin[i];
+    const song = DSM.audio.parseMidi(bytes);
+    check('MIDI parses', !!song && song.notes.length === 94, song && String(song.notes.length));
+    check('loop is ~30 seconds', !!song && Math.abs(song.length - 30) < 1, song && song.length.toFixed(2));
+    const melody = song.notes.filter(n => n.ch === 0);
+    check('melody starts on E4 (Ode to Joy)', melody[0].note === 64);
+    check('melody is channeled separately from bass',
+      song.notes.some(n => n.ch === 1) && melody.length === 62);
+  }
 
   // outcome distribution still tracks the real asktheeu.org numbers (level mode)
   console.log('stats distribution (level mode, 40 runs):');

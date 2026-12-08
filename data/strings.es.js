@@ -7,6 +7,7 @@ DSM_STRINGS["es"] = {
   "credits": "CRÉDITOS Y FUENTES",
   "language": "Idioma",
   "reducedMotion": "Movimiento reducido",
+  "music": "Música",
   "slowMode": "Modo lento (velocidad ×0,75)",
   "controlsHint": "Controles: ←/→ o A/D para correr · Z / Espacio / ↑ para saltar · los fragmentos rellenan automáticamente la solicitud de su color · una carta completa se envía automáticamente · esquiva la basura · una trituradora roja arranca una parte completada, una verde (cuando hay basura) la elimina · Mando y táctil soportados.",
   "disclaimer": "Casos dramatizados a partir de solicitudes reales de asktheeu.org. Juego educativo — no es asesoramiento jurídico.",
