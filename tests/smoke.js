@@ -55,8 +55,8 @@ function check(name, cond, detail) {
   const g = new DSM.Game({ canvas: null, seed: 42 });
   g.startRun();
   check('endless mode active (no levels)', g.useLevels === false && g.levelIndex === -1);
-  check('run starts with 40 calendar days',
-    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === 41); // incl. the current day
+  check('run starts with 60 calendar days',
+    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === 61); // incl. the current day
   check('requests are three-part letters',
     g.requests.every(r => r.gaps.length === 3 &&
       r.gaps[0].part === 'intro' && r.gaps[1].part === 'request' && r.gaps[2].part === 'ending'));
@@ -78,8 +78,8 @@ function check(name, cond, detail) {
   const before = DSM.Calendar.workingDaysBetween(g.clock, g.runEnd);
   r0.state = 'closed'; r0.outcome = 'partial';
   g.registerOutcome(r0);
-  check('answer adds 5 calendar days',
-    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === before + 5);
+  check('answer adds 10 calendar days for a partial disclosure',
+    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === before + 10);
   check('answered slot respawns as drafting', r0.state === 'drafting' && r0.gaps.every(gp => !gp.text));
 
   // shredder: green with clutter (removes clutter), red without (tears a part)
