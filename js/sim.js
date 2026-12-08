@@ -55,7 +55,7 @@ DSM.Sim = (function () {
     const game = new DSM.Game({
       canvas: null,
       seed: seed,
-      daySeconds: opts.daySeconds || 2.0,
+      daySeconds: opts.daySeconds || 4.0,
       slow: false,
     });
     game.useLevels = true; // the outcome-distribution check was calibrated on the level progression

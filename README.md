@@ -13,8 +13,9 @@ out its slot at the top and counts down right there.
 
 The game currently runs in **endless mode**: there are no levels — a stack of
 little calendars in the top-right corner counts down your remaining working
-days (7 days per calendar, whole days only). Every request you complete and send
-adds a new calendar to the stack; the run ends when the whole stack runs out.
+days (21 days per calendar-week, whole days only, no hours). Every request
+that receives an answer adds a new calendar to the stack; the run ends when
+the whole stack runs out. The clock runs at 4 real seconds per working day.
 The level/scenario progression is still in the code and can be re-enabled by
 setting `useLevels = true` in `js/game.js`.
 

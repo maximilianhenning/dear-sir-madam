@@ -21,7 +21,9 @@ DSM.Game = class Game {
     this.seed = (opts.seed >>> 0) || ((Math.random() * 0xffffffff) >>> 0);
     this.rng = new DSM.RNG(this.seed);
     // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
-    this.daySeconds = opts.daySeconds || 2.0;
+    this.daySeconds = opts.daySeconds || 4.0; // slowed down: more real time per working day
+    // one little calendar = one week = 21 working days (3× the original 7)
+    this.CAL_DAYS = 21;
     this.slowMul = opts.slow ? 0.75 : 1.0;
     this.reducedMotion = !!opts.reducedMotion;
     // Level/scenario progression is switched off for now; flip to true to restore it.
@@ -151,7 +153,7 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
-    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, 7);
+    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_DAYS);
     this.calendarCount = 1;
     this._calShown = 0;
     this.activeSlot = 0;
@@ -162,11 +164,11 @@ DSM.Game = class Game {
     if (this.onEvent) this.onEvent({ type: 'level', level: -1 });
   }
 
-  // completed request: a new little calendar is added to the stack
+  // answered request: a new little calendar is added to the stack
   addCalendar() {
     this.calendarCount++;
-    this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, 7);
-    this.toast('🗓 +7 working days');
+    this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, this.CAL_DAYS);
+    this.toast('🗓 +21 working days — a new week');
   }
 
   // endless mode: a closed slot immediately becomes a fresh letter to draft
@@ -500,16 +502,6 @@ DSM.Game = class Game {
     this.stats.sent++;
     this.unlock('sent');
     this.toast('✉ ' + DSM.i18n.t('t_ack').replace('{case}', r.caseNo));
-    if (!this.useLevels) {
-      // endless mode: a completed (sent) request adds a new calendar and ramps difficulty
-      this.addCalendar();
-      this.completedCycles++;
-      this.speedMul = Math.min(2.2, this.speedMul * 1.03);
-      if (this.player.maxJumps < 2) {
-        this.player.maxJumps = 2;
-        if (!this.headless) this.toast('⤴ ' + DSM.i18n.t('t_doublejump'));
-      }
-    }
     if (this.onEvent) this.onEvent({ type: 'sent', slot: r.slot });
     return true;
   }
@@ -632,7 +624,18 @@ DSM.Game = class Game {
     else if (r.outcome === 'refused') { this.stats.refused++; }
     else if (r.outcome === 'not_held') { this.stats.not_held++; }
     if (this.onEvent) this.onEvent({ type: 'outcome', outcome: r.outcome, slot: r.slot });
-    if (!this.useLevels && r.state === 'closed') this.respawnRequest(r);
+    if (!this.useLevels && r.state === 'closed') {
+      // endless mode: an answered request adds a new calendar week, ramps difficulty,
+      // and the slot goes back to drafting a fresh letter
+      this.addCalendar();
+      this.completedCycles++;
+      this.speedMul = Math.min(2.2, this.speedMul * 1.03);
+      if (this.player.maxJumps < 2 && this.stats.full + this.stats.partial > 0) {
+        this.player.maxJumps = 2;
+        if (!this.headless) this.toast('⤴ ' + DSM.i18n.t('t_doublejump'));
+      }
+      this.respawnRequest(r);
+    }
   }
 
   checkLevelDone() {
@@ -826,7 +829,7 @@ DSM.Game = class Game {
   updateHUD() {
     if (this.headless) return;
     const t = DSM.i18n.t.bind(DSM.i18n);
-    document.getElementById('editordate').textContent = '🕰 ' + DSM.Calendar.fmt(this.clock);
+    document.getElementById('editordate').textContent = '🕰 ' + DSM.Calendar.fmtDate(this.clock);
     // calendar stack: one little calendar per granted week, days count down left to right
     const calbox = document.getElementById('calendars');
     if (calbox) {
@@ -834,8 +837,9 @@ DSM.Game = class Game {
       const rem = this.wdRemaining(deadline);
       const n = this.useLevels ? 1 : this.calendarCount;
       const daysArr = [];
+      const perCal = this.CAL_DAYS;
       for (let j = 0; j < n; j++) {
-        daysArr.push(this.useLevels ? Math.max(0, Math.ceil(rem)) : Math.max(0, Math.min(7, Math.ceil(rem - 7 * (n - 1 - j)))));
+        daysArr.push(this.useLevels ? Math.max(0, Math.ceil(rem)) : Math.max(0, Math.min(perCal, Math.ceil(rem - perCal * (n - 1 - j)))));
       }
       const activeIdx = Math.max(0, daysArr.findIndex(d => d > 0));
       calbox.innerHTML = '';
