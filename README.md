@@ -11,6 +11,13 @@ and survive the waiting game: 15 working days, a single +15-day extension,
 confirmatory applications, administrative silence. Once sent, a request blocks
 out its slot at the top and counts down right there.
 
+The game currently runs in **endless mode**: there are no levels — a stack of
+little calendars in the top-right corner counts down your remaining working
+days (7 days per calendar, whole days only). Every request you complete and send
+adds a new calendar to the stack; the run ends when the whole stack runs out.
+The level/scenario progression is still in the code and can be re-enabled by
+setting `useLevels = true` in `js/game.js`.
+
 ## Run
 
 No backend. Just open `index.html` directly in a browser (works from `file://`),

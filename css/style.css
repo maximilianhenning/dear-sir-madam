@@ -27,9 +27,9 @@ body {
 }
 .slot.active { box-shadow: 0 0 12px 2px currentColor; border-color: currentColor; }
 .slot .slotname { font-weight: bold; font-size: 12px; letter-spacing: 1px; }
-.slot .sym { font-size: 16px; margin-right: 4px; }
+.slot .sym { font-size: 26px; margin-right: 6px; vertical-align: middle; }
 .slot .gaps { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
-.slot .gap { width: 34px; height: 14px; border: 2px solid #666; border-radius: 2px; background: #0c0c20; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #888; }
+.slot .gap { width: 44px; height: 20px; border: 2px solid #666; border-radius: 2px; background: #0c0c20; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #999; }
 .slot .gap.filled { background: currentColor; border-color: #fff; color: #fff; }
 .slot .gap.clutter { background: #d40000; border-color: #ff8080; animation: blink 0.4s infinite alternate; }
 .slot .slotstate { font-size: 10px; color: #aaa; margin-top: 2px; }
@@ -43,8 +43,26 @@ body {
 @keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
 #clockbox { text-align: right; min-width: 180px; }
 #editordate { font-size: 13px; color: var(--neon); }
-#deadlinebar { width: 180px; height: 8px; background: #333; border: 1px solid #555; margin: 4px 0; }
-#deadlinefill { height: 100%; width: 100%; background: linear-gradient(90deg, #00f0ff, #ff3df0); }
+#calendars { display: flex; gap: 5px; justify-content: flex-end; margin: 4px 0; min-height: 40px; }
+.cal {
+  width: 38px; height: 40px; background: var(--paper); border: 2px solid var(--ink);
+  border-radius: 3px; position: relative; overflow: hidden; flex: none;
+}
+.cal .cal-top { height: 11px; background: #c0392b; border-bottom: 2px solid var(--ink); position: relative; }
+.cal .cal-top::before, .cal .cal-top::after {
+  content: ''; position: absolute; top: -4px; width: 4px; height: 8px; background: var(--ink); border-radius: 2px;
+}
+.cal .cal-top::before { left: 7px; }
+.cal .cal-top::after { right: 7px; }
+.cal .cal-num {
+  text-align: center; font-size: 17px; font-weight: bold; color: var(--ink); line-height: 25px;
+}
+.cal.active { box-shadow: 0 0 10px 2px var(--neon); }
+.cal.used { opacity: .35; }
+.cal.urgent .cal-num { color: #c0392b; }
+.cal.urgent.active { box-shadow: 0 0 10px 2px #ff3df0; }
+.cal.new { animation: calin .35s ease-out; }
+@keyframes calin { from { transform: scale(0.2) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
 #wordcount { font-size: 12px; color: #ffd700; }
 
 /* ---------- Stage ---------- */

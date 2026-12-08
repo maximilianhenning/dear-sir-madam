@@ -24,6 +24,8 @@ DSM.Game = class Game {
     this.daySeconds = opts.daySeconds || 2.0;
     this.slowMul = opts.slow ? 0.75 : 1.0;
     this.reducedMotion = !!opts.reducedMotion;
+    // Level/scenario progression is switched off for now; flip to true to restore it.
+    this.useLevels = false;
     this.bot = null; // optional bot policy: fn(game) -> input
     this.onEvent = opts.onEvent || null; // hook for sim/tests
 
@@ -39,6 +41,8 @@ DSM.Game = class Game {
     this.clock = new Date(S.storyStart); // working-day calendar clock
     this.storyStart = new Date(S.storyStart);
     this.storyDeadline = DSM.Calendar.addWorkingDays(this.storyStart, S.storyDeadlineWd);
+    this.runEnd = null;            // endless mode: deadline of the calendar stack
+    this.calendarCount = 1;        // one little calendar = 7 working days
     this.speedMul = 1.0;
     this.completedCycles = 0;
     this.fragments = [];
@@ -64,7 +68,15 @@ DSM.Game = class Game {
 
   startRun() {
     this.resetRunState();
-    this.startLevel(0);
+    if (this.useLevels) this.startLevel(0);
+    else this.startEndless();
+  }
+
+  // every request is a three-part letter: intro, request body, ending
+  mkGaps(n) {
+    return [{ part: 'intro', text: null }]
+      .concat(Array.from({ length: n }, () => ({ part: 'request', text: null })))
+      .concat([{ part: 'ending', text: null }]);
   }
 
   startLevel(i) {
@@ -86,10 +98,7 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
-    // every request is a three-part letter: intro, request body, ending
-    const mkGaps = (n) => [{ part: 'intro', text: null }]
-      .concat(Array.from({ length: n }, () => ({ part: 'request', text: null })))
-      .concat([{ part: 'ending', text: null }]);
+    const mkGaps = (n) => this.mkGaps(n);
     // the scenario's primary request sits in its colour slot
     const primary = this.requests[colors.indexOf(lvl.color)];
     primary.gaps = mkGaps(lvl.gaps);
@@ -120,6 +129,55 @@ DSM.Game = class Game {
     if (this.onEvent) this.onEvent({ type: 'level', level: i });
   }
 
+  /* Endless mode (default): no levels — keep completing requests until the
+   * calendar stack runs out. Every closed request adds a new 7-working-day
+   * calendar to the top-right stack and ramps the difficulty slightly.
+   */
+  startEndless() {
+    const cfg = DSM.content.scenarios.endless;
+    this.level = cfg;
+    this.levelIndex = -1;
+    this.time = 0;
+    this.fragments = [];
+    this.levelDone = false;
+    this.ombudsmanUsed = false;
+    this.player.x = this.W / 2; this.player.vx = 0; this.player.vy = 0;
+    this.player.y = this.H - 100; this.player.jumps = 0; this.player.maxJumps = this.stats.sent > 0 ? 2 : 1;
+    const colors = ['blue', 'amber', 'magenta'];
+    this.requests = colors.map((c, idx) => ({
+      slot: idx, color: c, gaps: this.mkGaps(1), clutter: 0, state: 'drafting',
+      caseNo: null, sentClock: null, deadline: null, pausedUntil: null,
+      events: [], outcome: null, confirmDeadline: null, clarDeadline: null,
+      addrDeadline: null, holdingUntil: null, rerolled: false,
+      name: DSM.COLORS[c].name,
+    }));
+    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, 7);
+    this.calendarCount = 1;
+    this._calShown = 0;
+    this.activeSlot = 0;
+    this.tutorialScript = null;
+    if (!this.headless && document.getElementById('slots')) this.buildSlots();
+    this.spawnTimer = 0.8;
+    this.screen = 'play';
+    if (this.onEvent) this.onEvent({ type: 'level', level: -1 });
+  }
+
+  // completed request: a new little calendar is added to the stack
+  addCalendar() {
+    this.calendarCount++;
+    this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, 7);
+    this.toast('🗓 +7 working days');
+  }
+
+  // endless mode: a closed slot immediately becomes a fresh letter to draft
+  respawnRequest(r) {
+    r.state = 'drafting'; r.clutter = 0; r.caseNo = null; r.outcome = null;
+    r.sentClock = null; r.deadline = null; r.pausedUntil = null;
+    r.events = []; r.confirmDeadline = null; r.clarDeadline = null;
+    r.addrDeadline = null; r.holdingUntil = null; r.rerolled = false;
+    r.gaps = this.mkGaps(1); // three-part letter: intro, request, ending
+  }
+
   primaryRequest() { return this.requests.find(r => r.primary) || this.requests[0]; }
   activeRequest() { return this.requests[this.activeSlot]; }
 
@@ -140,9 +198,10 @@ DSM.Game = class Game {
     const gameMinPerSec = 480 / this.daySeconds;
     this.clock = DSM.Calendar.tick(this.clock, dt * gameMinPerSec);
 
-    // story deadline
-    if (this.clock >= this.storyDeadline && !this.runEnded) {
-      this.endRun(false);
+    // time limit: level mode uses the story deadline, endless mode the calendar stack
+    const runDeadline = this.useLevels ? this.storyDeadline : this.runEnd;
+    if (this.clock >= runDeadline && !this.runEnded) {
+      this.endRun(this.useLevels ? false : (this.stats.full + this.stats.partial >= 3));
       return;
     }
 
@@ -201,10 +260,18 @@ DSM.Game = class Game {
       const roll = this.rng.next();
       if (roll < 0.55) {
         // build fragment: mostly primary colour, some of the others
-        let color;
-        if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
+        let color, part = null;
+        const anyDrafting = this.requests.some(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
+        if (!this.useLevels && anyDrafting && this.rng.chance(0.75)) {
+          // endless mode: mostly spawn exactly what the closest-to-done letter still needs
+          const drafting = this.requests.filter(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
+          const focus = drafting.sort((a, b) => a.gaps.filter(g => !g.text).length - b.gaps.filter(g => !g.text).length)[0];
+          const missing = focus.gaps.filter(g => !g.text);
+          const pick = this.rng.pick(missing);
+          color = focus.color; part = pick.part;
+        } else if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
         else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
-        this.spawnFragment('build', color);
+        this.spawnFragment('build', color, null, null, part);
       } else if (roll < 0.85) {
         this.spawnFragment('junk');
       } else if (roll < 0.94) {
@@ -213,8 +280,8 @@ DSM.Game = class Game {
         this.spawnFragment('refusal');
       }
     }
-    // wind gusts from level 4 (printer-jet currents)
-    if (this.levelIndex >= 3) this.wind = Math.sin(this.time * 0.7) * 40 + Math.sin(this.time * 2.3) * 15;
+    // wind gusts from level 4 (printer-jet currents); endless mode ramps with completed requests
+    if (this.levelIndex >= 3 || (this.levelIndex < 0 && this.completedCycles >= 3)) this.wind = Math.sin(this.time * 0.7) * 40 + Math.sin(this.time * 2.3) * 15;
     else this.wind = 0;
   }
 
@@ -245,7 +312,7 @@ DSM.Game = class Game {
       text = '⚖ ' + 'Confirmatory application — Art. 8'; w = 150; h = 34;
     }
     const vy = this.levelSpeed() * (spdMul || 1) * this.rng.range(0.9, 1.15);
-    const canSwitch = this.levelIndex >= 2 && type === 'build' && this.rng.chance(0.3); // rerouted fragment switches colour mid-fall
+    const canSwitch = (this.levelIndex >= 2 || (this.levelIndex < 0 && this.completedCycles >= 2)) && type === 'build' && this.rng.chance(0.3); // rerouted fragment switches colour mid-fall
     this.fragments.push({
       type, color: color || null, id, text, w, h,
       x: this.rng.range(30, this.W - 30 - w),
@@ -433,6 +500,16 @@ DSM.Game = class Game {
     this.stats.sent++;
     this.unlock('sent');
     this.toast('✉ ' + DSM.i18n.t('t_ack').replace('{case}', r.caseNo));
+    if (!this.useLevels) {
+      // endless mode: a completed (sent) request adds a new calendar and ramps difficulty
+      this.addCalendar();
+      this.completedCycles++;
+      this.speedMul = Math.min(2.2, this.speedMul * 1.03);
+      if (this.player.maxJumps < 2) {
+        this.player.maxJumps = 2;
+        if (!this.headless) this.toast('⤴ ' + DSM.i18n.t('t_doublejump'));
+      }
+    }
     if (this.onEvent) this.onEvent({ type: 'sent', slot: r.slot });
     return true;
   }
@@ -448,6 +525,7 @@ DSM.Game = class Game {
       if (r.state === 'clarification' && r.clarDeadline && this.clock >= r.clarDeadline) {
         r.state = 'closed'; r.outcome = 'closed_clarification';
         this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
+        if (!this.useLevels) this.respawnRequest(r);
       }
       // address demand auto-resolves after 7 wd if no postal card was used (friction!)
       if (r.addrDeadline && this.clock >= r.addrDeadline) {
@@ -554,10 +632,11 @@ DSM.Game = class Game {
     else if (r.outcome === 'refused') { this.stats.refused++; }
     else if (r.outcome === 'not_held') { this.stats.not_held++; }
     if (this.onEvent) this.onEvent({ type: 'outcome', outcome: r.outcome, slot: r.slot });
+    if (!this.useLevels && r.state === 'closed') this.respawnRequest(r);
   }
 
   checkLevelDone() {
-    if (this.levelDone) return;
+    if (this.levelDone || !this.useLevels) return; // level flow disabled in endless mode
     const p = this.primaryRequest();
     if (p.state === 'closed') {
       this.levelDone = true;
@@ -748,9 +827,29 @@ DSM.Game = class Game {
     if (this.headless) return;
     const t = DSM.i18n.t.bind(DSM.i18n);
     document.getElementById('editordate').textContent = '🕰 ' + DSM.Calendar.fmt(this.clock);
-    const total = DSM.content.scenarios.storyDeadlineWd;
-    const elapsed = DSM.Calendar.workingDaysBetween(this.storyStart, this.clock);
-    document.getElementById('deadlinefill').style.width = Math.max(0, 100 * (1 - elapsed / total)) + '%';
+    // calendar stack: one little calendar per granted week, days count down left to right
+    const calbox = document.getElementById('calendars');
+    if (calbox) {
+      const deadline = this.useLevels ? this.storyDeadline : this.runEnd;
+      const rem = this.wdRemaining(deadline);
+      const n = this.useLevels ? 1 : this.calendarCount;
+      const daysArr = [];
+      for (let j = 0; j < n; j++) {
+        daysArr.push(this.useLevels ? Math.max(0, Math.ceil(rem)) : Math.max(0, Math.min(7, Math.ceil(rem - 7 * (n - 1 - j)))));
+      }
+      const activeIdx = Math.max(0, daysArr.findIndex(d => d > 0));
+      calbox.innerHTML = '';
+      for (let j = 0; j < n; j++) {
+        const cal = document.createElement('div');
+        cal.className = 'cal' + (j === activeIdx ? ' active' : '') + (daysArr[j] === 0 ? ' used' : '') + (daysArr[j] > 0 && daysArr[j] <= 2 ? ' urgent' : '');
+        cal.innerHTML = '<div class="cal-top"></div><div class="cal-num">' + daysArr[j] + '</div>';
+        calbox.appendChild(cal);
+      }
+      if (!this.useLevels && n > this._calShown) {
+        calbox.lastChild.classList.add('new');
+        this._calShown = n;
+      }
+    }
     document.getElementById('wordcount').textContent = this.stats.words + ' ' + t('words');
     const slots = document.getElementById('slots').children;
     this.requests.forEach((r, i) => {
@@ -921,15 +1020,15 @@ DSM.Game = class Game {
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       if (f.type === 'junk') { ctx.fillStyle = '#6b4f2a55'; ctx.beginPath(); ctx.arc(f.w / 5, -f.h / 5, 6, 0, 7); ctx.fill(); }
-      if (C) { ctx.fillStyle = C.hex; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillText(C.sym, -f.w / 2 + 4, -f.h / 2 + 12); }
-      // part symbol (■ intro / ● request / ★ ending) in the top-right corner
+      if (C) { ctx.fillStyle = C.hex; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'left'; ctx.fillText(C.sym, -f.w / 2 + 5, -f.h / 2 + 14); }
+      // part symbol (■ intro / ● request / ★ ending) in the top-right corner, big
       if (f.partSym) {
         ctx.fillStyle = C ? C.hex : '#222';
-        ctx.font = 'bold 16px monospace'; ctx.textAlign = 'right';
-        ctx.fillText(f.partSym, f.w / 2 - 5, -f.h / 2 + 13);
+        ctx.font = 'bold 24px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(f.partSym, f.w / 2 - 6, -f.h / 2 + 18);
       }
       ctx.fillStyle = '#222'; ctx.font = '8px monospace'; ctx.textAlign = 'left';
-      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 16 : 4), -f.h / 2 + 11, f.w - (C ? 20 : 8) - (f.partSym ? 14 : 0), 9);
+      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 20 : 4), -f.h / 2 + 15, f.w - (C ? 26 : 8) - (f.partSym ? 24 : 0), 9);
     }
     ctx.restore();
   }

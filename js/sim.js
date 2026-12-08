@@ -58,6 +58,7 @@ DSM.Sim = (function () {
       daySeconds: opts.daySeconds || 2.0,
       slow: false,
     });
+    game.useLevels = true; // the outcome-distribution check was calibrated on the level progression
     game.bot = botInput;
     const outcomes = [];
     game.onEvent = (e) => { if (e.type === 'outcome') outcomes.push(e.outcome); if (e.type === 'sent') outcomes.push('sent'); };

@@ -2,6 +2,21 @@ window.DSM_DATA = window.DSM_DATA || {};
 DSM_DATA.scenarios = {
   "storyStart": "2026-03-02T09:00:00",
   "storyDeadlineWd": 60,
+  "endless": {
+    "baseSpeed": 140,
+    "density": 1.3,
+    "allColors": true,
+    "profile": {
+      "full": 0.38,
+      "partial": 0.27,
+      "refused": 0.1,
+      "not_held": 0.25,
+      "extension": 0.35,
+      "clarification": 0.15,
+      "address": 0.2,
+      "holding": 0.25
+    }
+  },
   "levels": [
     {
       "id": "tutorial",
