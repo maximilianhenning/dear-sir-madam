@@ -13,11 +13,14 @@ out its slot at the top and counts down right there.
 
 The game currently runs in **endless mode**: there are no levels — a stack of
 little calendars in the top-right corner counts down your remaining working
-days (21 days per calendar-week, whole days only, no hours). Every request
-that receives an answer adds a new calendar to the stack; the run ends when
-the whole stack runs out. The clock runs at 4 real seconds per working day.
-The level/scenario progression is still in the code and can be re-enabled by
-setting `useLevels = true` in `js/game.js`.
+days. One calendar is a working week of 5 days (16.8 real seconds per working
+day, so a week lasts ~84 seconds); the run starts with four calendars and every
+request that receives an answer adds a new one to the stack. Calendars vanish
+once they run down to zero; the run ends when the whole stack is gone. Clutter
+can only be removed by catching a green shredder block (they glow red and tear
+out a filled part while no request carries clutter). The level/scenario
+progression is still in the code and can be re-enabled by setting
+`useLevels = true` in `js/game.js`.
 
 ## Run
 
@@ -36,7 +39,7 @@ python3 -m http.server 8000   # or: npx serve
 - Z / Space / ↑ — jump (double jump unlocks after your first successful request)
 - Fragments fill the request of their own colour automatically — no manual switching
 - Enter — SEND a complete request
-- X — clear clutter (bad fragment caught)
+- Dodge junk and red shredder blocks; a green shredder (while you have clutter) removes clutter
 - Gamepad and touch controls supported
 
 ## URL parameters (testing / reproducibility)

@@ -5,7 +5,7 @@ window.DSM = window.DSM || {};
 DSM.audio = (function () {
   let ctx = null;
   let enabled = true;
-  const PITCH = { blue: 520, amber: 620, magenta: 740, junk: 140, bonus: 880, refusal: 90 };
+  const PITCH = { blue: 520, amber: 620, magenta: 740, junk: 140, bonus: 880, refusal: 90, shredder: 190 };
   function ensure() {
     if (ctx || !enabled) return;
     try {
@@ -28,7 +28,7 @@ DSM.audio = (function () {
   }
   return {
     unlock() { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); },
-    play(name) { if (!ctx) return; const f = PITCH[name] || 440; blip(f, name === 'refusal' ? 0.3 : 0.08, name === 'junk' || name === 'refusal' ? 'sawtooth' : 'square'); },
+    play(name) { if (!ctx) return; const f = PITCH[name] || 440; blip(f, name === 'refusal' ? 0.3 : 0.08, name === 'junk' || name === 'refusal' || name === 'shredder' ? 'sawtooth' : 'square'); },
     jingle() { if (!ctx) return; [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f, 0.12, 'square', 0.06), i * 90)); },
     setEnabled(v) { enabled = v; },
   };

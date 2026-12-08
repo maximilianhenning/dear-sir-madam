@@ -42,7 +42,6 @@ body {
 .slot.ready .sendbtn { display: block; }
 @keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
 #clockbox { text-align: right; min-width: 180px; }
-#editordate { font-size: 13px; color: var(--neon); }
 #calendars { display: flex; gap: 5px; justify-content: flex-end; margin: 4px 0; min-height: 40px; }
 .cal {
   width: 38px; height: 40px; background: var(--paper); border: 2px solid var(--ink);
@@ -58,7 +57,6 @@ body {
   text-align: center; font-size: 17px; font-weight: bold; color: var(--ink); line-height: 25px;
 }
 .cal.active { box-shadow: 0 0 10px 2px var(--neon); }
-.cal.used { opacity: .35; }
 .cal.urgent .cal-num { color: #c0392b; }
 .cal.urgent.active { box-shadow: 0 0 10px 2px #ff3df0; }
 .cal.new { animation: calin .35s ease-out; }

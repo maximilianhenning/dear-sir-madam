@@ -21,9 +21,10 @@ DSM.Game = class Game {
     this.seed = (opts.seed >>> 0) || ((Math.random() * 0xffffffff) >>> 0);
     this.rng = new DSM.RNG(this.seed);
     // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
-    this.daySeconds = opts.daySeconds || 4.0; // slowed down: more real time per working day
-    // one little calendar = one week = 21 working days (3× the original 7)
-    this.CAL_DAYS = 21;
+    // A week is 5 working days; the day is stretched so a week still lasts ~84 real seconds.
+    this.daySeconds = opts.daySeconds || 16.8;
+    this.CAL_DAYS = 5;   // working days per calendar-week
+    this.CAL_START = 4;  // initial calendar stack (the first reply takes 15 wd = 3 weeks)
     this.slowMul = opts.slow ? 0.75 : 1.0;
     this.reducedMotion = !!opts.reducedMotion;
     // Level/scenario progression is switched off for now; flip to true to restore it.
@@ -31,7 +32,7 @@ DSM.Game = class Game {
     this.bot = null; // optional bot policy: fn(game) -> input
     this.onEvent = opts.onEvent || null; // hook for sim/tests
 
-    this.input = { left: false, right: false, jump: false, send: false, clear: false };
+    this.input = { left: false, right: false, jump: false, send: false };
     this.screen = 'title';
     this.resetRunState();
   }
@@ -153,8 +154,8 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
-    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_DAYS);
-    this.calendarCount = 1;
+    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_DAYS * this.CAL_START);
+    this.calendarCount = this.CAL_START;
     this._calShown = 0;
     this.activeSlot = 0;
     this.tutorialScript = null;
@@ -168,7 +169,7 @@ DSM.Game = class Game {
   addCalendar() {
     this.calendarCount++;
     this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, this.CAL_DAYS);
-    this.toast('🗓 +21 working days — a new week');
+    this.toast('🗓 +5 working days — a new week');
   }
 
   // endless mode: a closed slot immediately becomes a fresh letter to draft
@@ -215,7 +216,7 @@ DSM.Game = class Game {
     this.updateParticles(dt);
 
     // consume one-shot inputs
-    this.input.jump = false; this.input.send = false; this.input.clear = false;
+    this.input.jump = false; this.input.send = false;
   }
 
   updatePlayer(dt) {
@@ -274,12 +275,16 @@ DSM.Game = class Game {
         } else if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
         else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
         this.spawnFragment('build', color, null, null, part);
-      } else if (roll < 0.85) {
-        this.spawnFragment('junk');
-      } else if (roll < 0.94) {
+      } else if (roll < 0.80) {
+        // while requests carry clutter, some junk turns into green shredders (self-balancing)
+        if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
+        else this.spawnFragment('junk');
+      } else if (roll < 0.87) {
         this.spawnFragment('bonus');
-      } else {
+      } else if (roll < 0.92) {
         this.spawnFragment('refusal');
+      } else {
+        this.spawnFragment('shredder'); // green while any request carries clutter
       }
     }
     // wind gusts from level 4 (printer-jet currents); endless mode ramps with completed requests
@@ -308,6 +313,8 @@ DSM.Game = class Game {
       id = item.id; text = item.name; w = 120; h = 34;
     } else if (type === 'refusal') {
       text = F.refusalText; w = 110; h = 30;
+    } else if (type === 'shredder') {
+      text = '✂ SHREDDER'; w = 120; h = 34;
     } else if (type === 'clarify') {
       text = '? ' + (DSM.i18n.t('t_clarification').slice(0, 40)); w = 130; h = 34;
     } else if (type === 'appeal') {
@@ -344,6 +351,11 @@ DSM.Game = class Game {
       if (f.y > this.H + 20) f.dead = true;
     }
     this.fragments = this.fragments.filter(f => !f.dead);
+  }
+
+  // a shredder block is helpful (green) while any request carries clutter
+  shredderHelpful() {
+    return this.requests.some(r => r.clutter > 0);
   }
 
   collide(f) {
@@ -409,6 +421,29 @@ DSM.Game = class Game {
       }
       // request already sent or closed: fragment is consumed harmlessly
       f.dead = true;
+      return;
+    }
+    if (f.type === 'shredder') {
+      f.dead = true;
+      if (this.shredderHelpful()) {
+        // green: tears a random clutter fragment out of a request
+        const cluttered = this.requests.filter(r => r.clutter > 0);
+        const r = this.rng.pick(cluttered);
+        r.clutter--;
+        this.toast('✔ ' + DSM.i18n.t('t_shred_clean'));
+        DSM.audio.play('shredder');
+      } else {
+        // red: tears a random filled part out of a drafting request
+        const filled = this.requests.filter(r => r.state === 'drafting' && r.gaps.some(g => g.text));
+        if (filled.length) {
+          const r = this.rng.pick(filled);
+          const g = this.rng.pick(r.gaps.filter(g => g.text));
+          g.text = null;
+          this.combo = 0;
+          this.toast('✖ ' + DSM.i18n.t('t_shred_fill'));
+        }
+        DSM.audio.play('shredder');
+      }
       return;
     }
     // junk: clutter on the last-touched drafting request
@@ -531,14 +566,10 @@ DSM.Game = class Game {
         this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
       }
     }
-    // handle send/clear inputs: send the first ready request, clear the worst clutter
+    // handle send input: send the first ready request
     if (this.input.send) {
       const ready = this.requests.find(r => this.canSend(r));
       if (ready) this.sendRequest(ready);
-    }
-    if (this.input.clear) {
-      const c = this.requests.filter(r => r.clutter > 0).sort((a, b) => b.clutter - a.clutter)[0];
-      if (c) c.clutter--;
     }
   }
 
@@ -829,8 +860,8 @@ DSM.Game = class Game {
   updateHUD() {
     if (this.headless) return;
     const t = DSM.i18n.t.bind(DSM.i18n);
-    document.getElementById('editordate').textContent = '🕰 ' + DSM.Calendar.fmtDate(this.clock);
-    // calendar stack: one little calendar per granted week, days count down left to right
+    // calendar stack: one little calendar per granted week, days count down left to right;
+    // a calendar disappears from the stack once it has run down to zero
     const calbox = document.getElementById('calendars');
     if (calbox) {
       const deadline = this.useLevels ? this.storyDeadline : this.runEnd;
@@ -841,15 +872,16 @@ DSM.Game = class Game {
       for (let j = 0; j < n; j++) {
         daysArr.push(this.useLevels ? Math.max(0, Math.ceil(rem)) : Math.max(0, Math.min(perCal, Math.ceil(rem - perCal * (n - 1 - j)))));
       }
-      const activeIdx = Math.max(0, daysArr.findIndex(d => d > 0));
+      const activeIdx = daysArr.findIndex(d => d > 0);
       calbox.innerHTML = '';
       for (let j = 0; j < n; j++) {
+        if (daysArr[j] <= 0) continue; // ran down to zero: no longer shown
         const cal = document.createElement('div');
-        cal.className = 'cal' + (j === activeIdx ? ' active' : '') + (daysArr[j] === 0 ? ' used' : '') + (daysArr[j] > 0 && daysArr[j] <= 2 ? ' urgent' : '');
+        cal.className = 'cal' + (j === activeIdx ? ' active' : '') + (daysArr[j] <= 2 ? ' urgent' : '');
         cal.innerHTML = '<div class="cal-top"></div><div class="cal-num">' + daysArr[j] + '</div>';
         calbox.appendChild(cal);
       }
-      if (!this.useLevels && n > this._calShown) {
+      if (!this.useLevels && n > this._calShown && calbox.lastChild) {
         calbox.lastChild.classList.add('new');
         this._calShown = n;
       }
@@ -922,7 +954,7 @@ DSM.Game = class Game {
       ArrowLeft: 'left', KeyA: 'left',
       ArrowRight: 'right', KeyD: 'right',
       Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump',
-      Enter: 'send', KeyX: 'clear',
+      Enter: 'send',
     };
     window.addEventListener('keydown', e => {
       if (this.screen !== 'play') return;
@@ -933,7 +965,6 @@ DSM.Game = class Game {
       else if (k === 'right') this.input.right = true;
       else if (k === 'jump') this.input.jump = true;
       else if (k === 'send') this.input.send = true;
-      else if (k === 'clear') this.input.clear = true;
     });
     window.addEventListener('keyup', e => {
       const k = keymap[e.code];
@@ -960,7 +991,6 @@ DSM.Game = class Game {
     this.input.right = ax > 0.3 || gp.buttons[15] && gp.buttons[15].pressed;
     if (gp.buttons[0] && gp.buttons[0].pressed) this.input.jump = true;
     if (gp.buttons[2] && gp.buttons[2].pressed) this.input.send = true;
-    if (gp.buttons[3] && gp.buttons[3].pressed) this.input.clear = true;
   }
 
   /* ---------------- render ---------------- */
@@ -1002,7 +1032,17 @@ DSM.Game = class Game {
     ctx.translate(f.x + f.w / 2, f.y + f.h / 2);
     ctx.rotate(f.rot);
     const C = f.color ? DSM.COLORS[f.color] : null;
-    if (f.type === 'refusal') {
+    if (f.type === 'shredder') {
+      const helpful = this.shredderHelpful();
+      const glow = helpful ? '#40ff70' : '#ff4040';
+      ctx.shadowColor = glow; ctx.shadowBlur = 20;
+      ctx.fillStyle = '#1a1a1a'; ctx.strokeStyle = glow; ctx.lineWidth = 3;
+      ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = glow; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(f.text, 0, 5);
+    } else if (f.type === 'refusal') {
       ctx.fillStyle = '#d40000';
       ctx.strokeStyle = '#7a0000'; ctx.lineWidth = 3;
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);

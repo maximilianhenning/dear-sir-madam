@@ -52,7 +52,7 @@
       const out = document.getElementById('sim-result');
       out.classList.remove('hidden');
       const n = parseInt(q.get('runs') || '1000', 10);
-      const res = await DSM.Sim.run(n, { daySeconds: parseFloat(q.get('simDaySeconds') || '4.0') });
+      const res = await DSM.Sim.run(n, { daySeconds: parseFloat(q.get('simDaySeconds') || '2.0') });
       res.errors = window.__errors;
       out.textContent = JSON.stringify(res, null, 2);
       document.title = 'SIM DONE pass=' + res.passWithin10;

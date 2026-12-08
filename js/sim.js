@@ -7,13 +7,14 @@ window.DSM = window.DSM || {};
 DSM.Sim = (function () {
   // Bot policy: returns the input state for one tick.
   function botInput(g) {
-    const inp = { left: false, right: false, jump: false, send: false, clear: false };
+    const inp = { left: false, right: false, jump: false, send: false };
     const p = g.player;
 
-    // filling is colour-routed automatically: any ready request can be sent, any clutter cleared
+    // filling is colour-routed automatically: any ready request can be sent
     if (g.requests.some(r => g.canSend(r))) { inp.send = true; return inp; }
-    if (g.requests.some(r => r.clutter > 0)) inp.clear = true;
 
+    // a green shredder (any clutter present) is the only way to clean a request now
+    const helpfulShred = g.requests.some(r => r.clutter > 0);
     // a build fragment is worth catching if its colour's drafting request still needs that part
     const needs = (f) => {
       if (f.type !== 'build') return false;
@@ -21,18 +22,21 @@ DSM.Sim = (function () {
       return r && r.state === 'drafting' && r.gaps.some(gp => !gp.text && gp.part === f.part);
     };
     const catchable = g.fragments.filter(f =>
-      needs(f) || f.type === 'bonus' || f.type === 'clarify' || f.type === 'appeal');
+      needs(f) || f.type === 'bonus' || f.type === 'clarify' || f.type === 'appeal' ||
+      (f.type === 'shredder' && helpfulShred));
 
     const targets = catchable.filter(f => f.y > -30);
     const threats = g.fragments.filter(f =>
-      f.type === 'junk' || f.type === 'refusal' || (f.type === 'build' && !needs(f)));
+      f.type === 'junk' || f.type === 'refusal' ||
+      (f.type === 'shredder' && !helpfulShred) ||
+      (f.type === 'build' && !needs(f)));
 
-    // priority: appeals and clarifications first (time-windowed), then bonuses, then builds.
+    // priority: appeals, clarifications and green shredders first (time-windowed), then bonuses, then builds.
     // Real-world behaviour: ~70% of users never file a confirmatory application,
     // so the bot only chases appeal fragments ~30% of the time.
     g._appealCounter = (g._appealCounter || 0) + 1;
     const chaseAppeal = (g._appealCounter % 10) >= 7;
-    const pri = { appeal: 0, clarify: 1, bonus: 2, build: 3 };
+    const pri = { appeal: 0, clarify: 1, shredder: 2, bonus: 3, build: 4 };
     const pool = chaseAppeal ? targets : targets.filter(f => f.type !== 'appeal');
     let target = pool.sort((a, b) => (pri[a.type] - pri[b.type]) || (b.y - a.y))[0];
     if (target) {
@@ -55,7 +59,7 @@ DSM.Sim = (function () {
     const game = new DSM.Game({
       canvas: null,
       seed: seed,
-      daySeconds: opts.daySeconds || 4.0,
+      daySeconds: opts.daySeconds || 2.0, // fast clock: the stats validation is a headless harness, not gameplay
       slow: false,
     });
     game.useLevels = true; // the outcome-distribution check was calibrated on the level progression
