@@ -330,7 +330,7 @@ DSM.Game = class Game {
       rot: type === 'junk' ? this.rng.range(-0.3, 0.3) : 0,
       switchColor: canSwitch ? this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== color)) : null,
       part: type === 'build' ? part : null,
-      partSym: type === 'build' ? DSM.PARTS[part].sym : null,
+      partSym: type === 'build' ? DSM.PARTS[part].sym : type === 'clarify' ? '?' : type === 'appeal' ? '\u2696' : null,
       dead: false,
     });
   }
@@ -844,7 +844,8 @@ DSM.Game = class Game {
       div.dataset.slot = i;
       div.innerHTML =
         '<span class="sym">' + C.sym + '</span><span class="slotname">' + r.name + '</span>' +
-        '<div class="gaps"></div><div class="waitbar hidden"><div class="waitfill"></div></div><div class="slotstate"></div>';
+        '<div class="gaps"></div><div class="waitbar hidden"><div class="waitfill"></div></div><div class="slotstate"></div>' +
+        '<div class="overlay hidden"></div>';
       div.addEventListener('mouseenter', ev => this.showTooltip(ev, r));
       div.addEventListener('mouseleave', () => document.getElementById('tooltip').classList.add('hidden'));
       slots.appendChild(div);
@@ -921,11 +922,17 @@ DSM.Game = class Game {
         const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
         label += ' · ' + rem.toFixed(1) + ' wd left';
         if (r.pausedUntil && r.pausedUntil > this.clock) label += ' ⏸';
-        if (r.addrDeadline) label += ' ✉addr';
-        if (r.state === 'clarification') label += ' ?';
-        if (r.state === 'confirmatory') label += ' ⚖';
       }
       st.textContent = (r.caseNo ? r.caseNo + ' — ' : '') + label;
+      // stuck conditions show as overlays on the slot itself, naming the block to catch
+      const ov = div.querySelector('.overlay');
+      const stuck = r.state === 'confirmatory' ? { sym: '⚖', key: 'overlay_appeal' } :
+                    r.state === 'clarification' ? { sym: '?', key: 'overlay_clarify' } :
+                    r.addrDeadline ? { sym: '✆', key: 'overlay_address' } : null;
+      ov.classList.toggle('hidden', !stuck);
+      if (stuck) {
+        ov.innerHTML = '<div class="ov-sym">' + stuck.sym + '</div><div class="ov-txt">' + t(stuck.key) + '</div>';
+      }
     });
   }
 

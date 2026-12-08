@@ -33,6 +33,14 @@ body {
 .slot .gap.filled { background: currentColor; border-color: #fff; color: #fff; }
 .slot .gap.clutter { background: #d40000; border-color: #ff8080; animation: blink 0.4s infinite alternate; }
 .slot .slotstate { font-size: 10px; color: #aaa; margin-top: 2px; }
+.slot .overlay {
+  position: absolute; inset: 0; z-index: 2; border-radius: 3px;
+  background: rgba(8, 8, 24, .85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  animation: blink 1s infinite alternate;
+}
+.slot .ov-sym { font-size: 34px; font-weight: bold; color: currentColor; text-shadow: 0 0 14px currentColor; }
+.slot .ov-txt { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #fff; }
 .slot .waitbar { display: none; height: 10px; background: #333; border: 1px solid #555; margin-top: 4px; }
 .slot .waitfill { height: 100%; width: 0; background: linear-gradient(90deg, #00f0ff, #ffd700); }
 .slot.blocked { background: #1d1440; border-color: #555; }
