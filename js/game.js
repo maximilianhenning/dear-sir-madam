@@ -23,8 +23,8 @@ DSM.Game = class Game {
     // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
     // A week is 5 working days; the day is stretched so a week still lasts ~84 real seconds.
     this.daySeconds = opts.daySeconds || 5.6 / 3; // ~1.87 real seconds per working day
-    this.CAL_DAYS = 5;   // working days per calendar-week
-    this.CAL_START = 4;  // initial calendar stack (the first reply takes 15 wd = 3 weeks)
+    this.CAL_DAYS = 5;         // working days added per answered request
+    this.CAL_START_DAYS = 30;  // days on the calendar at run start
     this.slowMul = opts.slow ? 0.75 : 1.0;
     this.reducedMotion = !!opts.reducedMotion;
     // Level/scenario progression is switched off for now; flip to true to restore it.
@@ -44,8 +44,7 @@ DSM.Game = class Game {
     this.clock = new Date(S.storyStart); // working-day calendar clock
     this.storyStart = new Date(S.storyStart);
     this.storyDeadline = DSM.Calendar.addWorkingDays(this.storyStart, S.storyDeadlineWd);
-    this.runEnd = null;            // endless mode: deadline of the calendar stack
-    this.calendarCount = 1;        // one little calendar = 7 working days
+    this.runEnd = null;            // endless mode: deadline of the single countdown calendar
     this.speedMul = 1.0;
     this.completedCycles = 0;
     this.fragments = [];
@@ -156,9 +155,7 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
-    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_DAYS * this.CAL_START);
-    this.calendarCount = this.CAL_START;
-    this._calShown = 0;
+    this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_START_DAYS);
     this.activeSlot = 0;
     this.tutorialScript = null;
     if (!this.headless && document.getElementById('slots')) this.buildSlots();
@@ -167,12 +164,11 @@ DSM.Game = class Game {
     if (this.onEvent) this.onEvent({ type: 'level', level: -1 });
   }
 
-  // answered request: a new little calendar is added to the stack
+  // answered request: days are added to the calendar
   addCalendar() {
-    this.calendarCount++;
     this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, this.CAL_DAYS);
     if (!this.headless) {
-      const box = document.getElementById('calendars');
+      const box = document.getElementById('clockbox');
       if (box) {
         const el = document.createElement('div');
         el.className = 'floatd';
@@ -884,30 +880,19 @@ DSM.Game = class Game {
   updateHUD() {
     if (this.headless) return;
     const t = DSM.i18n.t.bind(DSM.i18n);
-    // calendar stack: one little calendar per granted week, days count down left to right;
-    // a calendar disappears from the stack once it has run down to zero
+    // single countdown calendar: whole days left on the run
     const calbox = document.getElementById('calendars');
     if (calbox) {
       const deadline = this.useLevels ? this.storyDeadline : this.runEnd;
-      const rem = this.wdRemaining(deadline);
-      const n = this.useLevels ? 1 : this.calendarCount;
-      const daysArr = [];
-      const perCal = this.CAL_DAYS;
-      for (let j = 0; j < n; j++) {
-        daysArr.push(this.useLevels ? Math.max(0, Math.ceil(rem)) : Math.max(0, Math.min(perCal, Math.ceil(rem - perCal * (n - 1 - j)))));
-      }
-      const activeIdx = daysArr.findIndex(d => d > 0);
-      calbox.innerHTML = '';
-      for (let j = 0; j < n; j++) {
-        if (daysArr[j] <= 0) continue; // ran down to zero: no longer shown
+      // whole days only, not counting the day currently in progress
+      const days = Math.max(0, DSM.Calendar.workingDaysBetween(this.clock, deadline) - 1);
+      if (calbox.dataset.days !== String(days)) {
+        calbox.innerHTML = '';
         const cal = document.createElement('div');
-        cal.className = 'cal' + (j === activeIdx ? ' active' : '') + (daysArr[j] <= 2 ? ' urgent' : '');
-        cal.innerHTML = '<div class="cal-top"></div><div class="cal-num">' + daysArr[j] + '</div>';
+        cal.className = 'cal active' + (days <= this.CAL_DAYS ? ' urgent' : '');
+        cal.innerHTML = '<div class="cal-top"></div><div class="cal-num">' + days + '</div>';
         calbox.appendChild(cal);
-      }
-      if (!this.useLevels && n > this._calShown && calbox.lastChild) {
-        calbox.lastChild.classList.add('new');
-        this._calShown = n;
+        calbox.dataset.days = String(days);
       }
     }
     document.getElementById('wordcount').textContent = this.stats.words + ' ' + t('words');
