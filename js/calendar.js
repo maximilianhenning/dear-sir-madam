@@ -86,14 +86,5 @@ DSM.Calendar = (function () {
     }
     return cur;
   }
-  function fmt(d) {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return days[d.getDay()] + ' ' + key(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-  // date without a time-of-day — the countdown shows whole days only
-  function fmtDate(d) {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return days[d.getDay()] + ' ' + key(d);
-  }
-  return { isWorkingDay, addWorkingDays, workingDaysBetween, nextWorkingDay, tick, fmt, fmtDate, HOLIDAYS_2026 };
+  return { isWorkingDay, addWorkingDays, workingDaysBetween, nextWorkingDay, tick, HOLIDAYS_2026 };
 })();

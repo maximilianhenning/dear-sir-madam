@@ -11,16 +11,15 @@ and survive the waiting game: 15 working days, a single +15-day extension,
 confirmatory applications, administrative silence. Once sent, a request blocks
 out its slot at the top and counts down right there.
 
-The game currently runs in **endless mode**: there are no levels — a stack of
-little calendars in the top-right corner counts down your remaining working
-days. A single little calendar in the top-right corner counts the whole days
-left on the run — it starts at 30 days (~1.87 real seconds per working day)
-and every request that receives an answer adds 5 more days; the run ends
-when the count reaches zero. Clutter
-can only be removed by catching a green shredder block (they glow red and tear
-out a filled part while no request carries clutter). The level/scenario
-progression is still in the code and can be re-enabled by setting
-`useLevels = true` in `js/game.js`.
+The game currently runs in **endless mode**: there are no levels. A single
+little calendar in the top-right corner counts the whole working days left
+on the run — it starts at 30 days (~1.87 real seconds per working day) and
+every request that receives an answer adds 5 more days; the run ends when
+the count reaches zero. A complete, uncluttered letter files itself
+automatically. Clutter can only be removed by catching a green shredder
+block (shredders glow red and tear out a filled part while no request
+carries clutter). The level/scenario progression is still in the code and
+can be re-enabled by setting `useLevels = true` in `js/game.js`.
 
 ## Run
 
@@ -28,7 +27,6 @@ No backend. Just open `index.html` directly in a browser (works from `file://`),
 or serve the folder statically if you prefer:
 
 ```
-cd "Dear Sir Madam"
 python3 -m http.server 8000   # or: npx serve
 # open http://localhost:8000/
 ```
@@ -38,7 +36,7 @@ python3 -m http.server 8000   # or: npx serve
 - ←/→ or A/D — run
 - Z / Space / ↑ — jump (double jump unlocks after your first successful request)
 - Fragments fill the request of their own colour automatically — no manual switching
-- Enter — SEND a complete request
+- A complete, uncluttered letter sends itself — no send button
 - Dodge junk and red shredder blocks; a green shredder (while you have clutter) removes clutter
 - Gamepad and touch controls supported
 
@@ -65,6 +63,18 @@ the length-prefixed `[0,id,command,params]` protocol — e.g. `WebDriver:NewSess
 `WebDriver:Navigate`, `WebDriver:ExecuteAsyncScript` with
 `DSM.Sim.run(1000,{}).then(r=>cb(JSON.stringify(r)))`.
 
+## Tests
+
+```
+node tests/smoke.js
+```
+
+No dependencies — the smoke test stubs the browser APIs, boots the engine
+headless, drives it with the sim bot across several seeds, and asserts the
+core endless-mode invariants (auto-send, calendar math, shredder behaviour,
+colour-routed filling, respawn, outcome distribution vs. the real
+asktheeu.org numbers).
+
 ## Structure
 
 - `index.html`, `css/style.css` — shell, HUD, screens
@@ -72,6 +82,7 @@ the length-prefixed `[0,id,command,params]` protocol — e.g. `WebDriver:NewSess
 - `js/calendar.js` — working-day calendar (Mon–Fri + EU holidays; all countdowns use it)
 - `js/game.js` — engine: fixed-timestep loop, player, fragments, request state machine
 - `js/sim.js` — headless simulation + bot
+- `tests/smoke.js` — dependency-free headless smoke test (`node tests/smoke.js`)
 - `data/*.js` — all content is data-driven plain-JS data files (fragments, scenarios, rights codex, strings EN/FR/DE/ES). They load via `<script>` tags so the game also runs when opened directly via `file://` — no server needed.
 
 ## Sources

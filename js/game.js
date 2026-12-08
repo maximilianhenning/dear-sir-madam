@@ -102,14 +102,13 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
-    const mkGaps = (n) => this.mkGaps(n);
     // the scenario's primary request sits in its colour slot
     const primary = this.requests[colors.indexOf(lvl.color)];
-    primary.gaps = mkGaps(lvl.gaps);
+    primary.gaps = this.mkGaps(lvl.gaps);
     primary.primary = true;
     // the other two slots get smaller side requests (1–2 body gaps) for score
     this.requests.forEach(r => {
-      if (!r.primary) r.gaps = mkGaps(this.levelIndex === 0 ? 1 : 2);
+      if (!r.primary) r.gaps = this.mkGaps(this.levelIndex === 0 ? 1 : 2);
     });
     this.activeSlot = colors.indexOf(lvl.color);
     if (!this.headless && document.getElementById('slots')) this.buildSlots();
@@ -486,8 +485,6 @@ DSM.Game = class Game {
 
   applyBonus(id) {
     const F = DSM.content.fragments;
-    const item = F.bonus.find(b => b.id === id);
-    const name = item ? item.name : id;
     switch (id) {
       case 'postal':
         this.postalCards++;
@@ -901,7 +898,6 @@ DSM.Game = class Game {
       const div = slots[i];
       if (!div) return;
       div.classList.toggle('active', i === this.activeSlot);
-      div.classList.toggle('ready', this.canSend(r));
       const waitingState = r.state !== 'drafting' && r.state !== 'closed';
       div.classList.toggle('blocked', waitingState);
       const gaps = div.querySelector('.gaps');
