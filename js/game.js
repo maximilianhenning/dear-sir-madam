@@ -493,45 +493,46 @@ DSM.Game = class Game {
         // pre-empt any pending address demand
         this.requests.forEach(r => { r.addrDeadline = null; });
         break;
-      case 'casestar': {
-        // speed up processing: halve remaining time on the active waiting request
-        const r = this.requests.find(r => r.state === 'waiting');
-        if (r && r.deadline > this.clock) {
-          const mid = new Date((this.clock.getTime() + r.deadline.getTime()) / 2);
-          r.deadline = mid;
-        }
-        break;
-      }
-      case 'badge1049':
-        this.unlock('documentsVsInfo');
-        // handled as documents request: cancel any holding message on active
-        this.requests.forEach(r => { r.events = r.events.filter(e => e.type !== 'holding'); });
-        break;
-      case 'ombudsman': {
-        this.unlock('ombudsman');
-        if (!this.ombudsmanUsed) {
-          this.ombudsmanUsed = true;
-          const stalled = this.requests.filter(r => r.state === 'waiting' || r.state === 'clarification')
-            .sort((a, b) => a.sentClock - b.sentClock)[0];
-          if (stalled) {
-            stalled.state = 'closed';
-            stalled.outcome = this.rng.chance(0.5) ? 'full' : 'partial';
-            this.registerOutcome(stalled);
-          }
-        }
-        break;
-      }
-      case 'metoo': {
-        this.unlock('metoo');
-        const r = this.requests.find(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
-        if (r) { const gap = r.gaps.find(g => !g.text); gap.text = '“Me too” — reused answer (asktheeu.org)'; this.stats.words += 5; }
-        break;
-      }
-      case 'eraser': {
-        const r = this.requests.find(r => r.clutter > 0);
-        if (r) r.clutter--;
-        break;
-      }
+// temporarily disabled — re-enable together with their data/fragments.js entries:
+//       case 'casestar': {
+//         // speed up processing: halve remaining time on the active waiting request
+//         const r = this.requests.find(r => r.state === 'waiting');
+//         if (r && r.deadline > this.clock) {
+//           const mid = new Date((this.clock.getTime() + r.deadline.getTime()) / 2);
+//           r.deadline = mid;
+//         }
+//         break;
+//       }
+//       case 'badge1049':
+//         this.unlock('documentsVsInfo');
+//         // handled as documents request: cancel any holding message on active
+//         this.requests.forEach(r => { r.events = r.events.filter(e => e.type !== 'holding'); });
+//         break;
+//       case 'ombudsman': {
+//         this.unlock('ombudsman');
+//         if (!this.ombudsmanUsed) {
+//           this.ombudsmanUsed = true;
+//           const stalled = this.requests.filter(r => r.state === 'waiting' || r.state === 'clarification')
+//             .sort((a, b) => a.sentClock - b.sentClock)[0];
+//           if (stalled) {
+//             stalled.state = 'closed';
+//             stalled.outcome = this.rng.chance(0.5) ? 'full' : 'partial';
+//             this.registerOutcome(stalled);
+//           }
+//         }
+//         break;
+//       }
+//       case 'metoo': {
+//         this.unlock('metoo');
+//         const r = this.requests.find(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
+//         if (r) { const gap = r.gaps.find(g => !g.text); gap.text = '“Me too” — reused answer (asktheeu.org)'; this.stats.words += 5; }
+//         break;
+//       }
+//       case 'eraser': {
+//         const r = this.requests.find(r => r.clutter > 0);
+//         if (r) r.clutter--;
+//         break;
+//       }
     }
   }
 
@@ -955,7 +956,7 @@ DSM.Game = class Game {
       const ovData = flash ? { sym: flash.sym, key: flash.key, cls: 'seal' } :
                      r.state === 'confirmatory' ? { sym: '⚖', key: 'overlay_appeal', cls: '' } :
                      r.state === 'clarification' ? { sym: '?', key: 'overlay_clarify', cls: '' } :
-                     r.addrDeadline ? { sym: '✆', key: 'overlay_address', cls: '' } : null;
+                     r.addrDeadline ? { sym: '✉', key: 'overlay_address', cls: '' } : null;
       const ovKey = ovData ? ovData.cls + ':' + ovData.key : '';
       if (ovKey !== div.dataset.ovkey) {
         const ov = div.querySelector('.overlay');
@@ -971,7 +972,7 @@ DSM.Game = class Game {
     if (cb) cb.textContent = this.combo > 1 ? '×' + this.combo : '';
     // inventory: postal address cards currently held
     const inv = document.getElementById('inventory');
-    if (inv) inv.textContent = this.postalCards > 0 ? '✆ ×' + this.postalCards : '';
+    if (inv) inv.textContent = this.postalCards > 0 ? '✉ ×' + this.postalCards : '';
   }
 
   showTooltip(ev, r) {
@@ -1095,19 +1096,30 @@ DSM.Game = class Game {
       ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
       ctx.fillText(f.text, 0, 5);
     } else if (f.type === 'bonus') {
-      ctx.shadowColor = '#ffe600'; ctx.shadowBlur = 16;
-      ctx.fillStyle = '#fff8d0'; ctx.strokeStyle = '#e6a800'; ctx.lineWidth = 3;
+      // white glow — golden was too close to the yellow/amber request colour
+      ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18;
+      ctx.fillStyle = '#f5f5f5'; ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 3;
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h); ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = '#7a5200'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-      this.wrapText(ctx, '✦ ' + f.text, 0, -2, f.w - 8, 10);
+      // big icon of the pickup: the postal address card is an envelope
+      const icon = f.id === 'postal' ? '✉' : '✦';
+      ctx.fillStyle = '#333'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'left';
+      ctx.fillText(icon, -f.w / 2 + 6, -f.h / 2 + 20);
+      ctx.fillStyle = '#333'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'left';
+      this.wrapText(ctx, f.text, -f.w / 2 + 28, -f.h / 2 + 11, f.w - 32, 10);
     } else {
       // paper
       ctx.fillStyle = f.type === 'junk' ? '#c9b8a0' : '#fdf6e3';
       ctx.strokeStyle = C ? C.hex : '#8a7a5a';
       ctx.lineWidth = 3;
+      // the unstick blocks ('?' clarification, '⚖' confirmatory) glow in the
+      // request's colour, matching their slot overlays
+      if (f.type === 'clarify' || f.type === 'appeal') {
+        ctx.shadowColor = C ? C.hex : '#fff'; ctx.shadowBlur = 14;
+      }
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.shadowBlur = 0;
       if (f.type === 'junk') { ctx.fillStyle = '#6b4f2a55'; ctx.beginPath(); ctx.arc(f.w / 5, -f.h / 5, 6, 0, 7); ctx.fill(); }
       // single corner symbol: the part this block fills (■ intro / ● request / ★ ending)
       // or '?' / '⚖' for clarify and appeal blocks; the institution is the border colour

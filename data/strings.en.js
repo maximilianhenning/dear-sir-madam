@@ -31,7 +31,7 @@ DSM_STRINGS["en"] = {
   "codexNew": "({n} NEW)",
   "overlay_clarify": "catch the ? block",
   "overlay_appeal": "catch the ⚖ block",
-  "overlay_address": "catch the ✆ postal card",
+  "overlay_address": "catch the ✉ postal card",
   "t_clarification": "Clarification requested: \"your request is imprecise\". Catch a clarification fragment — 7 working days!",
   "t_refused": "REFUSAL citing Art. 4: {reason}. You have 15 working days for a confirmatory application (Art. 8).",
   "t_leveldone": "Story filed for this level. Speed up!",

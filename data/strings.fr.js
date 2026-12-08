@@ -31,7 +31,7 @@ DSM_STRINGS["fr"] = {
   "codexNew": "({n} NOUVEAUX)",
   "overlay_clarify": "attrapez le bloc ?",
   "overlay_appeal": "attrapez le bloc ⚖",
-  "overlay_address": "attrapez la carte ✆",
+  "overlay_address": "attrapez la carte ✉",
   "t_clarification": "Clarification demandée : « votre demande est imprécise ». Attrapez un fragment de clarification — 7 jours ouvrables !",
   "t_refused": "REFUS invoquant l'art. 4 : {reason}. Vous avez 15 jours ouvrables pour une demande confirmatoire (art. 8).",
   "t_leveldone": "Article bouclé pour ce niveau. Ça accélère !",

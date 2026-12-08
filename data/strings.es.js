@@ -31,7 +31,7 @@ DSM_STRINGS["es"] = {
   "codexNew": "({n} NUEVOS)",
   "overlay_clarify": "atrapa el bloque ?",
   "overlay_appeal": "atrapa el bloque ⚖",
-  "overlay_address": "atrapa la tarjeta ✆",
+  "overlay_address": "atrapa la tarjeta ✉",
   "t_clarification": "Aclaración solicitada: «su solicitud es imprecisa». ¡Atrapa un fragmento de aclaración — 7 días hábiles!",
   "t_refused": "DENEGACIÓN citando el art. 4: {reason}. Tienes 15 días hábiles para una solicitud confirmatoria (art. 8).",
   "t_leveldone": "Historia entregada en este nivel. ¡Se acelera!",

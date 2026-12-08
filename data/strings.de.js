@@ -31,7 +31,7 @@ DSM_STRINGS["de"] = {
   "codexNew": "({n} NEU)",
   "overlay_clarify": "fange den ?-Block",
   "overlay_appeal": "fange den ⚖-Block",
-  "overlay_address": "fange die ✆-Postkarte",
+  "overlay_address": "fange die ✉-Postkarte",
   "t_clarification": "Nachfrage: „Ihr Antrag ist unpräzise\". Fang einen Klärungs-Fetzen — 7 Arbeitstage!",
   "t_refused": "ABLEHNUNG gestützt auf Art. 4: {reason}. 15 Arbeitstage für einen Zweitantrag (Art. 8).",
   "t_leveldone": "Story für dieses Level eingereicht. Es wird schneller!",
