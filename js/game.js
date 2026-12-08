@@ -409,6 +409,7 @@ DSM.Game = class Game {
         waiting.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
         waiting.pauseReason = 'art4';
         waiting.deadline = DSM.Calendar.addWorkingDays(waiting.deadline, 5);
+        waiting.spanTotal += 5;
         this.toast('⚖ ' + DSM.i18n.t('t_refused').replace('{reason}', 'Art. 4 exception'));
       } else {
         const r = this.draftingTarget(f.color);
@@ -544,6 +545,7 @@ DSM.Game = class Game {
     r.sentClock = new Date(this.clock.getTime());
     r.caseNo = 'GESTDEM/2026/' + this.rng.int(1000, 9999);
     r.deadline = DSM.Calendar.addWorkingDays(this.clock, 15); // Art. 7: 15 working days
+    r.spanTotal = this.wdRemaining(r.deadline); // full allotted span of this phase (bar denominator)
     r.events = [{ at: new Date(this.clock.getTime()), type: 'ack' }];
     const p = this.level.profile;
     if (this.rng.chance(p.address)) r.events.push({ at: DSM.Calendar.addWorkingDays(this.clock, 2), type: 'address' });
@@ -607,11 +609,14 @@ DSM.Game = class Game {
         r.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 15);
         r.deadline = DSM.Calendar.addWorkingDays(r.deadline, 15); // single extension, Art. 7(3)
         r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.deadline.getTime()), type: 'reply' }]);
+        r.spanTotal += 15;
         r.pauseReason = 'ext';
         break;
       case 'holding':
         this.unlock('silence');
         r.holdingUntil = DSM.Calendar.addWorkingDays(this.clock, 10);
+        r.deadline = new Date(r.holdingUntil.getTime());
+        r.spanTotal = this.wdRemaining(r.deadline);
         r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.holdingUntil.getTime()), type: 'reply' }]);
         break;
       case 'reply':
@@ -635,6 +640,7 @@ DSM.Game = class Game {
       this.unlock('confirmatory');
       r.state = 'confirmatory';
       r.confirmDeadline = DSM.Calendar.addWorkingDays(this.clock, 15);
+      r.confirmSpanTotal = this.wdRemaining(r.confirmDeadline);
       r.events = [];
       const reason = this.rng.pick(['international relations', 'privacy (Art. 4(1)(b))', 'commercial interests', 'decision-making space (Art. 4(3))']);
       this.toast('✖ ' + DSM.i18n.t('t_refused').replace('{reason}', reason));
@@ -654,6 +660,7 @@ DSM.Game = class Game {
     r.rerolled = true;
     r.confirmDeadline = null;
     r.deadline = DSM.Calendar.addWorkingDays(this.clock, 15);
+    r.spanTotal = this.wdRemaining(r.deadline);
     r.events = [{ at: new Date(r.deadline.getTime()), type: 'reply' }];
     if (this.onEvent) this.onEvent({ type: 'confirmatory', slot: r.slot });
   }
@@ -921,9 +928,13 @@ DSM.Game = class Game {
       const bar = div.querySelector('.waitbar');
       bar.classList.toggle('hidden', !waitingState);
       if (waitingState) {
-        const total = 15;
-        const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
-        const fill = Math.max(0, Math.min(100, 100 * (1 - rem / total)));
+        // the bar shows the REMAINING time fraction of the allotted window:
+        // it only drains, and visibly grows exactly when time is gained
+        // (extension, holding message, confirmatory window)
+        const conf = r.state === 'confirmatory';
+        const rem = this.wdRemaining(conf ? r.confirmDeadline : r.deadline);
+        const span = (conf ? r.confirmSpanTotal : r.spanTotal) || 15;
+        const fill = Math.max(0, Math.min(100, 100 * rem / span));
         div.querySelector('.waitfill').style.width = fill + '%';
       }
       // reason chips: extension / Art. 4 pause / holding message on the countdown line
