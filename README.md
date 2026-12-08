@@ -4,10 +4,12 @@ A browser-based arcade game about exercising the EU's right of access to documen
 (Regulation (EC) No 1049/2001) via the transparency platform asktheeu.org.
 
 You play Marta, a freelance journalist in Brussels. Fragments of request text rain
-down; catch the right ones for your active request, dodge the junk, juggle three
-institutions (blue ★ Commission, amber ◆ Council, magenta ● EEAS/Frontex), and survive
-the waiting game: 15 working days, a single +15-day extension, confirmatory
-applications, administrative silence.
+down — every letter is built from three parts: ■ intro, ● request, ★ ending.
+Catch one of each part in the same colour to complete a request, dodge the junk,
+juggle three institutions (blue ★ Commission, amber ◆ Council, magenta ● EEAS/Frontex),
+and survive the waiting game: 15 working days, a single +15-day extension,
+confirmatory applications, administrative silence. Once sent, a request blocks
+out its slot at the top and counts down right there.
 
 ## Run
 
@@ -24,7 +26,7 @@ python3 -m http.server 8000   # or: npx serve
 
 - ←/→ or A/D — run
 - Z / Space / ↑ — jump (double jump unlocks after your first successful request)
-- 1/2/3 or Q/W/E — switch active request
+- Fragments fill the request of their own colour automatically — no manual switching
 - Enter — SEND a complete request
 - X — clear clutter (bad fragment caught)
 - Gamepad and touch controls supported

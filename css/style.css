@@ -29,10 +29,15 @@ body {
 .slot .slotname { font-weight: bold; font-size: 12px; letter-spacing: 1px; }
 .slot .sym { font-size: 16px; margin-right: 4px; }
 .slot .gaps { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
-.slot .gap { width: 34px; height: 10px; border: 2px solid #666; border-radius: 2px; background: #0c0c20; }
-.slot .gap.filled { background: currentColor; border-color: #fff; }
+.slot .gap { width: 34px; height: 14px; border: 2px solid #666; border-radius: 2px; background: #0c0c20; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #888; }
+.slot .gap.filled { background: currentColor; border-color: #fff; color: #fff; }
 .slot .gap.clutter { background: #d40000; border-color: #ff8080; animation: blink 0.4s infinite alternate; }
 .slot .slotstate { font-size: 10px; color: #aaa; margin-top: 2px; }
+.slot .waitbar { display: none; height: 10px; background: #333; border: 1px solid #555; margin-top: 4px; }
+.slot .waitfill { height: 100%; width: 0; background: linear-gradient(90deg, #00f0ff, #ffd700); }
+.slot.blocked { background: #1d1440; border-color: #555; }
+.slot.blocked .waitbar { display: block; }
+.slot.blocked.active { box-shadow: none; }
 .slot .sendbtn { position: absolute; right: 6px; top: 4px; font-size: 10px; padding: 2px 6px; display: none; }
 .slot.ready .sendbtn { display: block; }
 @keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
@@ -63,21 +68,6 @@ body {
   display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 20;
 }
 #touchleft { left: 10px; } #touchright { left: 90px; } #touchjump { right: 10px; }
-
-/* ---------- Waiting tray ---------- */
-#traywrap { background: #0c0c20; border-top: 3px solid var(--neon); padding: 4px 8px 8px; }
-#traylabel { font-size: 10px; letter-spacing: 2px; color: #888; margin-bottom: 4px; }
-#tray { display: flex; gap: 8px; flex-wrap: wrap; min-height: 64px; }
-.traycard {
-  width: 210px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink);
-  border-left: 10px solid #999; padding: 4px 6px; font-size: 11px; position: relative; cursor: help;
-}
-.traycard .t-head { font-weight: bold; font-size: 11px; }
-.traycard .t-case { color: #555; font-size: 10px; }
-.traycard .t-bar { height: 7px; background: #ccc; border: 1px solid #999; margin-top: 3px; }
-.traycard .t-fill { height: 100%; background: #2a7; }
-.traycard .t-wd { font-size: 10px; margin-top: 2px; }
-.traycard .t-flag { color: #b00; font-weight: bold; }
 
 /* ---------- Screens ---------- */
 .screen {

@@ -4,6 +4,13 @@
  */
 window.DSM = window.DSM || {};
 
+// A request letter is built from three kinds of parts, each with its own block symbol.
+DSM.PARTS = {
+  intro:    { sym: '\u25a0' }, // square
+  request:  { sym: '\u25cf' }, // circle
+  ending:  { sym: '\u2605' },  // star
+};
+
 DSM.Game = class Game {
   constructor(opts) {
     opts = opts || {};
@@ -20,7 +27,7 @@ DSM.Game = class Game {
     this.bot = null; // optional bot policy: fn(game) -> input
     this.onEvent = opts.onEvent || null; // hook for sim/tests
 
-    this.input = { left: false, right: false, jump: false, send: false, clear: false, switchTo: -1 };
+    this.input = { left: false, right: false, jump: false, send: false, clear: false };
     this.screen = 'title';
     this.resetRunState();
   }
@@ -39,7 +46,7 @@ DSM.Game = class Game {
     this.spawnTimer = 1.0;
     this.wind = 0;
     this.player = { x: this.W / 2, y: this.H - 60 - 40, vx: 0, vy: 0, w: 26, h: 40, onGround: true, jumps: 0, maxJumps: 1, face: 1 };
-    this.activeSlot = 0;
+    this.activeSlot = 0; // last-touched request slot (cosmetic: scarf colour, HUD highlight)
     this.requests = [];
     this.stats = { sent: 0, full: 0, partial: 0, refused: 0, not_held: 0, confirmFiled: 0, words: 0, scoopBest: 0 };
     this.combo = 0;
@@ -79,25 +86,29 @@ DSM.Game = class Game {
       addrDeadline: null, holdingUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
+    // every request is a three-part letter: intro, request body, ending
+    const mkGaps = (n) => [{ part: 'intro', text: null }]
+      .concat(Array.from({ length: n }, () => ({ part: 'request', text: null })))
+      .concat([{ part: 'ending', text: null }]);
     // the scenario's primary request sits in its colour slot
     const primary = this.requests[colors.indexOf(lvl.color)];
-    primary.gaps = Array.from({ length: lvl.gaps }, () => ({ text: null }));
+    primary.gaps = mkGaps(lvl.gaps);
     primary.primary = true;
-    // the other two slots get smaller side requests (1–2 gaps) for score
+    // the other two slots get smaller side requests (1–2 body gaps) for score
     this.requests.forEach(r => {
-      if (!r.primary) r.gaps = Array.from({ length: this.levelIndex === 0 ? 1 : 2 }, () => ({ text: null }));
+      if (!r.primary) r.gaps = mkGaps(this.levelIndex === 0 ? 1 : 2);
     });
     this.activeSlot = colors.indexOf(lvl.color);
     if (!this.headless && document.getElementById('slots')) this.buildSlots();
     this.spawnTimer = 0.8;
     if (lvl.scripted) {
-      // tutorial choreography: teach catch → dodge → complete
+      // tutorial choreography: teach the three parts → dodge → complete
       this.tutorialScript = [
-        { t: 1.0, type: 'build', color: 'blue' },
+        { t: 1.0, type: 'build', color: 'blue', part: 'intro' },
         { t: 2.6, type: 'junk' },
-        { t: 4.2, type: 'build', color: 'blue' },
+        { t: 4.2, type: 'build', color: 'blue', part: 'request' },
         { t: 6.0, type: 'bonus', id: 'postal' },
-        { t: 7.5, type: 'build', color: 'amber' }, // wrong colour — dodge until switch
+        { t: 7.5, type: 'build', color: 'blue', part: 'request' },
         { t: 9.5, type: 'junk' },
       ];
       this.tutorialT = 0;
@@ -144,7 +155,6 @@ DSM.Game = class Game {
 
     // consume one-shot inputs
     this.input.jump = false; this.input.send = false; this.input.clear = false;
-    if (this.input.switchTo >= 0) { this.activeSlot = this.input.switchTo; this.input.switchTo = -1; if (!this.headless) DSM.audio.play(['blue','amber','magenta'][this.activeSlot]); }
   }
 
   updatePlayer(dt) {
@@ -181,7 +191,7 @@ DSM.Game = class Game {
       this.tutorialT += dt;
       while (this.tutorialScript.length && this.tutorialScript[0].t <= this.tutorialT) {
         const s = this.tutorialScript.shift();
-        this.spawnFragment(s.type, s.color, s.id);
+        this.spawnFragment(s.type, s.color, s.id, null, s.part);
       }
     }
     this.spawnTimer -= dt;
@@ -208,11 +218,17 @@ DSM.Game = class Game {
     else this.wind = 0;
   }
 
-  spawnFragment(type, color, bonusId, spdMul) {
+  spawnFragment(type, color, bonusId, spdMul, part) {
     const F = DSM.content.fragments;
     let text = '', w = 120, h = 34, id = null;
     if (type === 'build') {
-      const item = this.rng.pick(F.build[color]);
+      // every falling request fragment belongs to one letter part: intro, request or ending
+      if (!part) {
+        const roll = this.rng.next();
+        part = roll < 0.25 ? 'intro' : roll < 0.75 ? 'request' : 'ending';
+      }
+      const pool = part === 'intro' ? F.intro[color] : part === 'ending' ? F.ending[color] : F.build[color];
+      const item = this.rng.pick(pool);
       text = item.text; id = item.id;
       w = Math.min(230, 60 + text.length * 2.6); h = 30 + Math.ceil(text.length / 34) * 9;
     } else if (type === 'junk') {
@@ -237,6 +253,8 @@ DSM.Game = class Game {
       vy, drift: this.rng.range(-12, 12),
       rot: type === 'junk' ? this.rng.range(-0.3, 0.3) : 0,
       switchColor: canSwitch ? this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== color)) : null,
+      part: type === 'build' ? part : null,
+      partSym: type === 'build' ? DSM.PARTS[part].sym : null,
       dead: false,
     });
   }
@@ -260,8 +278,6 @@ DSM.Game = class Game {
   }
 
   collide(f) {
-    const req = this.activeRequest();
-    const C = DSM.COLORS;
     if (f.type === 'bonus') {
       f.dead = true;
       this.applyBonus(f.id);
@@ -284,38 +300,63 @@ DSM.Game = class Game {
     if (f.type === 'refusal') {
       f.dead = true;
       this.unlock('art4');
-      if (req.state === 'waiting' || req.state === 'clarification') {
+      const waiting = this.requests.find(r => r.state === 'waiting' || r.state === 'clarification');
+      if (waiting) {
         // immediate Art. 4 exception event: clock pauses 5 working days
-        req.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
-        req.deadline = DSM.Calendar.addWorkingDays(req.deadline, 5);
+        waiting.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
+        waiting.deadline = DSM.Calendar.addWorkingDays(waiting.deadline, 5);
         this.toast('⚖ ' + DSM.i18n.t('t_refused').replace('{reason}', 'Art. 4 exception'));
       } else {
-        req.clutter++;
+        const r = this.draftingTarget(f.color);
+        if (r) r.clutter++;
         this.toast('⚠ ' + DSM.i18n.t('t_clutter'));
       }
       DSM.audio.play('refusal');
       this.combo = 0;
       return;
     }
-    // build or junk
-    if (f.type === 'build' && f.color === req.color && req.state === 'drafting') {
-      const gap = req.gaps.find(g => !g.text);
-      if (gap) {
-        gap.text = f.text;
+    // build fragments fill the request of their own colour — no manual switching
+    if (f.type === 'build') {
+      const r = this.requests.find(r => r.color === f.color);
+      if (r && r.state === 'drafting') {
+        const gap = r.gaps.find(g => !g.text && g.part === f.part);
+        if (gap) {
+          gap.text = f.text;
+          f.dead = true;
+          this.activeSlot = r.slot;
+          this.combo++;
+          this.stats.words += f.text.split(/\s+/).length * 3;
+          if (this.combo % 5 === 0) { this.toast(DSM.i18n.t('t_scoop').replace('{n}', this.combo)); this.stats.scoopBest = Math.max(this.stats.scoopBest, this.combo); }
+          DSM.audio.play(r.color);
+          return;
+        }
+        // that colour doesn't need this part: clutter on its own request
         f.dead = true;
-        this.combo++;
-        this.stats.words += f.text.split(/\s+/).length * 3;
-        if (this.combo % 5 === 0) { this.toast(DSM.i18n.t('t_scoop').replace('{n}', this.combo)); this.stats.scoopBest = Math.max(this.stats.scoopBest, this.combo); }
-        DSM.audio.play(req.color);
+        r.clutter++;
+        this.combo = 0;
+        this.toast(DSM.i18n.t('t_clutter'));
+        DSM.audio.play('junk');
         return;
       }
+      // request already sent or closed: fragment is consumed harmlessly
+      f.dead = true;
+      return;
     }
-    // wrong colour build, or junk: clutter!
+    // junk: clutter on the last-touched drafting request
     f.dead = true;
-    req.clutter++;
+    const jt = this.requests.find(r => r.slot === this.activeSlot && r.state === 'drafting') ||
+              this.requests.find(r => r.state === 'drafting');
+    if (jt) jt.clutter++;
     this.combo = 0;
     this.toast(DSM.i18n.t('t_clutter'));
     DSM.audio.play('junk');
+  }
+
+  // which drafting request takes clutter (the fragment's colour first, else last-touched)
+  draftingTarget(color) {
+    return this.requests.find(r => r.color === color && r.state === 'drafting') ||
+           this.requests.find(r => r.slot === this.activeSlot && r.state === 'drafting') ||
+           this.requests.find(r => r.state === 'drafting');
   }
 
   applyBonus(id) {
@@ -360,14 +401,13 @@ DSM.Game = class Game {
       }
       case 'metoo': {
         this.unlock('metoo');
-        const r = this.activeRequest();
-        const gap = r.gaps.find(g => !g.text);
-        if (gap && r.state === 'drafting') { gap.text = '“Me too” — reused answer (asktheeu.org)'; this.stats.words += 5; }
+        const r = this.requests.find(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
+        if (r) { const gap = r.gaps.find(g => !g.text); gap.text = '“Me too” — reused answer (asktheeu.org)'; this.stats.words += 5; }
         break;
       }
       case 'eraser': {
-        const r = this.activeRequest();
-        if (r.clutter > 0) r.clutter--;
+        const r = this.requests.find(r => r.clutter > 0);
+        if (r) r.clutter--;
         break;
       }
     }
@@ -421,10 +461,15 @@ DSM.Game = class Game {
         this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
       }
     }
-    // handle send/clear inputs for the active request
-    const r = this.activeRequest();
-    if (this.input.send) { if (this.canSend(r)) this.sendRequest(r); }
-    if (this.input.clear && r.clutter > 0) r.clutter--;
+    // handle send/clear inputs: send the first ready request, clear the worst clutter
+    if (this.input.send) {
+      const ready = this.requests.find(r => this.canSend(r));
+      if (ready) this.sendRequest(ready);
+    }
+    if (this.input.clear) {
+      const c = this.requests.filter(r => r.clutter > 0).sort((a, b) => b.clutter - a.clutter)[0];
+      if (c) c.clutter--;
+    }
   }
 
   fireEvent(r, ev) {
@@ -618,7 +663,6 @@ DSM.Game = class Game {
     });
     const inGame = !name;
     document.getElementById('hud').classList.toggle('hidden', !inGame);
-    document.getElementById('traywrap').classList.toggle('hidden', !inGame);
     const touch = 'ontouchstart' in window;
     document.querySelectorAll('.touchzone').forEach(z => z.classList.toggle('hidden', !inGame || !touch));
   }
@@ -689,11 +733,12 @@ DSM.Game = class Game {
       div.innerHTML =
         '<span class="sym">' + C.sym + '</span><span class="slotname">' + r.name + '</span>' +
         '<button class="sendbtn" data-i18n="send"></button>' +
-        '<div class="gaps"></div><div class="slotstate"></div>';
+        '<div class="gaps"></div><div class="waitbar hidden"><div class="waitfill"></div></div><div class="slotstate"></div>';
       div.addEventListener('click', e => {
-        if (e.target.classList.contains('sendbtn')) { this.input.send = true; }
-        else { this.activeSlot = i; }
+        if (e.target.classList.contains('sendbtn') && this.canSend(r)) this.sendRequest(r);
       });
+      div.addEventListener('mouseenter', ev => this.showTooltip(ev, r));
+      div.addEventListener('mouseleave', () => document.getElementById('tooltip').classList.add('hidden'));
       slots.appendChild(div);
     });
     DSM.i18n.apply(slots);
@@ -713,54 +758,45 @@ DSM.Game = class Game {
       if (!div) return;
       div.classList.toggle('active', i === this.activeSlot);
       div.classList.toggle('ready', this.canSend(r));
+      const waitingState = r.state !== 'drafting' && r.state !== 'closed';
+      div.classList.toggle('blocked', waitingState);
       const gaps = div.querySelector('.gaps');
       gaps.innerHTML = '';
-      r.gaps.forEach(g => {
-        const pip = document.createElement('div');
-        pip.className = 'gap' + (g.text ? ' filled' : '');
-        gaps.appendChild(pip);
-      });
-      for (let k = 0; k < r.clutter; k++) {
-        const pip = document.createElement('div');
-        pip.className = 'gap clutter';
-        gaps.appendChild(pip);
+      gaps.classList.toggle('hidden', waitingState);
+      if (r.state === 'drafting') {
+        r.gaps.forEach(g => {
+          const pip = document.createElement('div');
+          pip.className = 'gap' + (g.text ? ' filled' : '');
+          pip.textContent = DSM.PARTS[g.part].sym;
+          gaps.appendChild(pip);
+        });
+        for (let k = 0; k < r.clutter; k++) {
+          const pip = document.createElement('div');
+          pip.className = 'gap clutter';
+          gaps.appendChild(pip);
+        }
+      }
+      // waiting time is shown directly in the slot: the field is blocked out
+      const bar = div.querySelector('.waitbar');
+      bar.classList.toggle('hidden', !waitingState);
+      if (waitingState) {
+        const total = 15;
+        const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
+        const fill = Math.max(0, Math.min(100, 100 * (1 - rem / total)));
+        div.querySelector('.waitfill').style.width = fill + '%';
       }
       const st = div.querySelector('.slotstate');
       let label = t('state_' + (r.state === 'closed' ? 'closed' : r.state));
-      if (r.state === 'waiting' || r.state === 'clarification' || r.state === 'confirmatory') {
+      if (waitingState) {
         const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
-        label += ' · ' + rem.toFixed(1) + ' wd';
+        label += ' · ' + rem.toFixed(1) + ' wd left';
         if (r.pausedUntil && r.pausedUntil > this.clock) label += ' ⏸';
         if (r.addrDeadline) label += ' ✉addr';
+        if (r.state === 'clarification') label += ' ?';
+        if (r.state === 'confirmatory') label += ' ⚖';
       }
       st.textContent = (r.caseNo ? r.caseNo + ' — ' : '') + label;
     });
-    // waiting tray
-    const tray = document.getElementById('tray');
-    tray.innerHTML = '';
-    for (const r of this.requests) {
-      if (r.state === 'drafting' || r.state === 'closed') continue;
-      const C = DSM.COLORS[r.color];
-      const card = document.createElement('div');
-      card.className = 'traycard';
-      card.style.borderLeftColor = C.hex;
-      const total = 15;
-      const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
-      const fill = Math.max(0, Math.min(100, 100 * (1 - rem / total)));
-      let flag = '';
-      if (r.state === 'clarification') flag = '<span class="t-flag">?</span> ';
-      if (r.state === 'confirmatory') flag = '<span class="t-flag">⚖</span> ';
-      if (r.pausedUntil && r.pausedUntil > this.clock) flag += '<span class="t-flag">⏸</span> ';
-      if (r.addrDeadline) flag += '<span class="t-flag">✉</span> ';
-      card.innerHTML =
-        '<div class="t-head">' + flag + C.sym + ' ' + r.name + '</div>' +
-        '<div class="t-case">' + (r.caseNo || '') + '</div>' +
-        '<div class="t-bar"><div class="t-fill" style="width:' + fill + '%"></div></div>' +
-        '<div class="t-wd">' + DSM.i18n.t('state_' + r.state) + ' — ' + rem.toFixed(1) + ' wd left · ' + DSM.Calendar.fmt(this.clock) + '</div>';
-      card.addEventListener('mouseenter', ev => this.showTooltip(ev, r));
-      card.addEventListener('mouseleave', () => document.getElementById('tooltip').classList.add('hidden'));
-      tray.appendChild(card);
-    }
   }
 
   showTooltip(ev, r) {
@@ -784,8 +820,6 @@ DSM.Game = class Game {
       ArrowRight: 'right', KeyD: 'right',
       Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump',
       Enter: 'send', KeyX: 'clear',
-      Digit1: 's0', Digit2: 's1', Digit3: 's2',
-      KeyQ: 's0', KeyW: 's1', KeyE: 's2',
     };
     window.addEventListener('keydown', e => {
       if (this.screen !== 'play') return;
@@ -797,7 +831,6 @@ DSM.Game = class Game {
       else if (k === 'jump') this.input.jump = true;
       else if (k === 'send') this.input.send = true;
       else if (k === 'clear') this.input.clear = true;
-      else if (k[0] === 's') this.input.switchTo = parseInt(k[1], 10);
     });
     window.addEventListener('keyup', e => {
       const k = keymap[e.code];
@@ -825,8 +858,6 @@ DSM.Game = class Game {
     if (gp.buttons[0] && gp.buttons[0].pressed) this.input.jump = true;
     if (gp.buttons[2] && gp.buttons[2].pressed) this.input.send = true;
     if (gp.buttons[3] && gp.buttons[3].pressed) this.input.clear = true;
-    if (gp.buttons[5] && gp.buttons[5].pressed && !this._gpSwitch) { this.input.switchTo = (this.activeSlot + 1) % 3; this._gpSwitch = true; }
-    if (!(gp.buttons[5] && gp.buttons[5].pressed)) this._gpSwitch = false;
   }
 
   /* ---------------- render ---------------- */
@@ -891,8 +922,14 @@ DSM.Game = class Game {
       ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       if (f.type === 'junk') { ctx.fillStyle = '#6b4f2a55'; ctx.beginPath(); ctx.arc(f.w / 5, -f.h / 5, 6, 0, 7); ctx.fill(); }
       if (C) { ctx.fillStyle = C.hex; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillText(C.sym, -f.w / 2 + 4, -f.h / 2 + 12); }
+      // part symbol (■ intro / ● request / ★ ending) in the top-right corner
+      if (f.partSym) {
+        ctx.fillStyle = C ? C.hex : '#222';
+        ctx.font = 'bold 16px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(f.partSym, f.w / 2 - 5, -f.h / 2 + 13);
+      }
       ctx.fillStyle = '#222'; ctx.font = '8px monospace'; ctx.textAlign = 'left';
-      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 16 : 4), -f.h / 2 + 11, f.w - (C ? 20 : 8), 9);
+      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 16 : 4), -f.h / 2 + 11, f.w - (C ? 20 : 8) - (f.partSym ? 14 : 0), 9);
     }
     ctx.restore();
   }

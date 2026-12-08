@@ -26,6 +26,40 @@ DSM_DATA.fragments = {
       { "id": "m6", "text": "…in machine-readable format, including metadata, where available" }
     ]
   },
+  "intro": {
+    "blue": [
+      { "id": "bi1", "text": "Dear Sir/Madam, pursuant to Regulation (EC) No 1049/2001 I hereby request access to the following documents of the Commission" },
+      { "id": "bi2", "text": "To the Secretariat-General: as a journalist and EU citizen, I am writing to exercise my right of access to Commission documents" },
+      { "id": "bi3", "text": "Dear Registrar, I would like to request access to documents, in my capacity as a member of the press, under Regulation 1049/2001" }
+    ],
+    "amber": [
+      { "id": "ai1", "text": "Dear Sir/Madam, pursuant to Regulation (EC) No 1049/2001 I hereby request access to the following documents of the Council of the EU" },
+      { "id": "ai2", "text": "To the General Secretariat of the Council: I am writing to exercise my right of public access to Council documents" },
+      { "id": "ai3", "text": "Dear Registrar, in the public interest, I request access to documents held by the Council under the transparency rules" }
+    ],
+    "magenta": [
+      { "id": "mi1", "text": "Dear Sir/Madam, pursuant to Regulation (EC) No 1049/2001 I hereby request access to the following documents of the EEAS" },
+      { "id": "mi2", "text": "To the Frontex Access to Documents Office: I am writing to request access to documents concerning the agency's activities" },
+      { "id": "mi3", "text": "Dear EEAS Registry, as a journalist covering EU external action, I request access to the documents listed below" }
+    ]
+  },
+  "ending": {
+    "blue": [
+      { "id": "be1", "text": "I would be grateful for an acknowledgement of receipt and a case number. Sincerely, Marta Frey, journalist" },
+      { "id": "be2", "text": "Please send the documents in electronic form. Should any part be refused, I ask for the applicable exceptions to be justified. Kind regards, M. Frey" },
+      { "id": "be3", "text": "I refer to my right to a confirmatory application in case of refusal. Yours faithfully, Marta Frey" }
+    ],
+    "amber": [
+      { "id": "ae1", "text": "I would be grateful for an acknowledgement of receipt and a case number. Sincerely, Marta Frey, journalist" },
+      { "id": "ae2", "text": "Please handle this as a request for documents, not for information. Kind regards, M. Frey" },
+      { "id": "ae3", "text": "I reserve the right to make a confirmatory application. Yours faithfully, Marta Frey" }
+    ],
+    "magenta": [
+      { "id": "me1", "text": "I would be grateful for an acknowledgement of receipt and a case number. Sincerely, Marta Frey, journalist" },
+      { "id": "me2", "text": "Please state clearly if the agency does not hold the documents. Kind regards, M. Frey" },
+      { "id": "me3", "text": "Should the reply be delayed, I refer to my rights under Articles 7 and 8. Yours faithfully, Marta Frey" }
+    ]
+  },
   "junk": [
     { "id": "j1", "text": "…all documents you have, ever" },
     { "id": "j2", "text": "…and I demand an answer TODAY" },

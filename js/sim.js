@@ -7,36 +7,25 @@ window.DSM = window.DSM || {};
 DSM.Sim = (function () {
   // Bot policy: returns the input state for one tick.
   function botInput(g) {
-    const inp = { left: false, right: false, jump: false, send: false, clear: false, switchTo: -1 };
+    const inp = { left: false, right: false, jump: false, send: false, clear: false };
     const p = g.player;
-    let req = g.activeRequest();
 
-    if (req.clutter > 0) inp.clear = true;
-    if (g.canSend(req)) { inp.send = true; return inp; }
+    // filling is colour-routed automatically: any ready request can be sent, any clutter cleared
+    if (g.requests.some(r => g.canSend(r))) { inp.send = true; return inp; }
+    if (g.requests.some(r => r.clutter > 0)) inp.clear = true;
 
-    const catchable = (r) => g.fragments.filter(f =>
-      (f.type === 'build' && f.color === r.color && r.state === 'drafting') ||
-      f.type === 'bonus' ||
-      f.type === 'clarify' || f.type === 'appeal');
+    // a build fragment is worth catching if its colour's drafting request still needs that part
+    const needs = (f) => {
+      if (f.type !== 'build') return false;
+      const r = g.requests.find(r => r.color === f.color);
+      return r && r.state === 'drafting' && r.gaps.some(gp => !gp.text && gp.part === f.part);
+    };
+    const catchable = g.fragments.filter(f =>
+      needs(f) || f.type === 'bonus' || f.type === 'clarify' || f.type === 'appeal');
 
-    // if active request has nothing to catch, switch to a drafting one that does
-    if (req.state === 'drafting' && !catchable(req).some(f => f.type === 'build' && f.color === req.color)) {
-      for (const r of g.requests) {
-        if (r !== req && r.state === 'drafting' && catchable(r).some(f => f.type === 'build' && f.color === r.color)) {
-          inp.switchTo = r.slot; req = r; break;
-        }
-      }
-    }
-    if (req.state !== 'drafting') {
-      for (const r of g.requests) {
-        if (r.state === 'drafting' && catchable(r).length) { inp.switchTo = r.slot; req = r; break; }
-      }
-    }
-
-    const targets = catchable(req).filter(f => f.y > -30);
+    const targets = catchable.filter(f => f.y > -30);
     const threats = g.fragments.filter(f =>
-      f.type === 'junk' || f.type === 'refusal' ||
-      (f.type === 'build' && req.state === 'drafting' && f.color !== req.color));
+      f.type === 'junk' || f.type === 'refusal' || (f.type === 'build' && !needs(f)));
 
     // priority: appeals and clarifications first (time-windowed), then bonuses, then builds.
     // Real-world behaviour: ~70% of users never file a confirmatory application,
