@@ -130,12 +130,12 @@ function check(name, cond, detail) {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin[i];
     const song = DSM.audio.parseMidi(bytes);
-    check('MIDI parses', !!song && song.notes.length === 94, song && String(song.notes.length));
-    check('loop is ~30 seconds', !!song && Math.abs(song.length - 30) < 1, song && song.length.toFixed(2));
+    check('MIDI parses', !!song && song.notes.length === 504, song && String(song.notes.length));
+    check('loop is ~120 seconds', !!song && Math.abs(song.length - 120) < 1, song && song.length.toFixed(2));
     const melody = song.notes.filter(n => n.ch === 0);
     check('melody starts on E4 (Ode to Joy)', melody[0].note === 64);
     check('melody is channeled separately from bass',
-      song.notes.some(n => n.ch === 1) && melody.length === 62);
+      song.notes.some(n => n.ch === 1) && melody.length === 248);
   }
 
   // outcome distribution still tracks the real asktheeu.org numbers (level mode)
