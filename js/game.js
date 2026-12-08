@@ -99,7 +99,7 @@ DSM.Game = class Game {
       slot: idx, color: c, gaps: [], clutter: 0, state: 'drafting',
       caseNo: null, sentClock: null, deadline: null, pausedUntil: null,
       events: [], outcome: null, confirmDeadline: null, clarDeadline: null,
-      addrDeadline: null, holdingUntil: null, rerolled: false,
+      addrDeadline: null, holdingUntil: null, holdUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
     // the scenario's primary request sits in its colour slot
@@ -151,7 +151,7 @@ DSM.Game = class Game {
       slot: idx, color: c, gaps: this.mkGaps(1), clutter: 0, state: 'drafting',
       caseNo: null, sentClock: null, deadline: null, pausedUntil: null,
       events: [], outcome: null, confirmDeadline: null, clarDeadline: null,
-      addrDeadline: null, holdingUntil: null, rerolled: false,
+      addrDeadline: null, holdingUntil: null, holdUntil: null, rerolled: false,
       name: DSM.COLORS[c].name,
     }));
     this.runEnd = DSM.Calendar.addWorkingDays(this.clock, this.CAL_START_DAYS);
@@ -185,7 +185,7 @@ DSM.Game = class Game {
     r.state = 'drafting'; r.clutter = 0; r.caseNo = null; r.outcome = null;
     r.sentClock = null; r.deadline = null; r.pausedUntil = null;
     r.events = []; r.confirmDeadline = null; r.clarDeadline = null;
-    r.addrDeadline = null; r.holdingUntil = null; r.rerolled = false;
+    r.addrDeadline = null; r.holdingUntil = null; r.holdUntil = null; r.rerolled = false;
     r.pauseReason = null; r._fx = null;
     r.gaps = this.mkGaps(1); // three-part letter: intro, request, ending
   }
@@ -300,9 +300,11 @@ DSM.Game = class Game {
         if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
         else this.spawnFragment('junk');
       } else if (roll < 0.87) {
-        // an open address demand biases the bonus spawn towards the Postal Address Card
-        if (this.requests.some(r => r.addrDeadline) && this.rng.chance(0.5)) this.spawnFragment('bonus', null, 'postal');
-        else this.spawnFragment('bonus');
+        // an open address demand biases the spawn towards the Postal Address Card;
+        // Quick Hit stays rare (a third of an even split with the postal card)
+        const forced = this.requests.some(r => r.addrDeadline) && this.rng.chance(0.5);
+        const id = forced ? 'postal' : (this.rng.chance(1 / 6) ? 'quickhit' : 'postal');
+        this.spawnFragment('bonus', null, id);
       } else if (roll < 0.92) {
         this.spawnFragment('refusal');
       } else {
@@ -392,7 +394,7 @@ DSM.Game = class Game {
       f.dead = true;
       const r = this.requests.find(r => r.state === 'clarification' && r.color === f.color) ||
                 this.requests.find(r => r.state === 'clarification');
-      if (r) { r.state = 'waiting'; r.clarDeadline = null; }
+      if (r) { r.state = 'waiting'; r.clarDeadline = null; r.holdUntil = null; }
       return;
     }
     if (f.type === 'appeal') {
@@ -410,7 +412,7 @@ DSM.Game = class Game {
         waiting.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
         waiting.pauseReason = 'art4';
         waiting.deadline = DSM.Calendar.addWorkingDays(waiting.deadline, 5);
-        waiting.spanTotal += 5;
+        waiting.holdUntil = waiting.pausedUntil;
         this.toast('⚖ ' + DSM.i18n.t('t_refused').replace('{reason}', 'Art. 4 exception'));
       } else {
         const r = this.draftingTarget(f.color);
@@ -492,7 +494,7 @@ DSM.Game = class Game {
       case 'postal':
         this.postalCards++;
         // pre-empt any pending address demand
-        this.requests.forEach(r => { r.addrDeadline = null; });
+        this.requests.forEach(r => { r.addrDeadline = null; r.holdUntil = null; });
         break;
       case 'quickhit':
         this.addCalendar(5);
@@ -599,13 +601,26 @@ DSM.Game = class Game {
       case 'address':
         this.unlock('address');
         if (this.postalCards > 0) { this.postalCards--; }
-        else r.addrDeadline = DSM.Calendar.addWorkingDays(this.clock, 7);
+        else {
+          r.addrDeadline = DSM.Calendar.addWorkingDays(this.clock, 7);
+          // the 15-day clock is paused while the institution waits for a postal
+          // address: deadline moves out, window does not grow, bar freezes
+          r.deadline = DSM.Calendar.addWorkingDays(r.deadline, 7);
+          r.holdUntil = r.addrDeadline;
+          r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.deadline.getTime()), type: 'reply' }]);
+        }
         break;
       case 'clarification':
         if (r.state === 'waiting') {
           this.unlock('clarification');
           r.state = 'clarification';
           r.clarDeadline = DSM.Calendar.addWorkingDays(this.clock, 7); // 7 working days to respond
+          // the reply clock is suspended while the institution waits for your
+          // clarification: the deadline moves out, but the allotted window does
+          // not grow - the bar freezes instead
+          r.deadline = DSM.Calendar.addWorkingDays(r.deadline, 7);
+          r.holdUntil = r.clarDeadline;
+          r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.deadline.getTime()), type: 'reply' }]);
           for (let i = 0; i < 3; i++) this.spawnFragment('clarify', r.color, null, 0.55);
         }
         break;
@@ -626,6 +641,12 @@ DSM.Game = class Game {
         break;
       case 'reply':
         if (r.state === 'waiting') this.reply(r);
+        else if (r.state === 'clarification') {
+          // requeue at the (suspended) deadline; never at or before 'now' so the
+          // event loop always makes progress
+          const at = new Date(Math.max(r.deadline ? r.deadline.getTime() : 0, this.clock.getTime() + 60000));
+          r.events.push({ at, type: 'reply' });
+        }
         break;
     }
   }
@@ -768,10 +789,8 @@ DSM.Game = class Game {
 
   wdRemaining(deadline) {
     if (!deadline) return 0;
-    const d = DSM.Calendar.workingDaysBetween(this.clock, deadline);
-    const h = this.clock.getHours() + this.clock.getMinutes() / 60;
-    const frac = Math.max(0, Math.min(1, (17 - h) / 8));
-    return d + frac;
+    // exact working time left, in working days (no day-granularity artefacts)
+    return DSM.Calendar.workingMinutesBetween(this.clock, deadline) / 480;
   }
 
   /* ================= UI (non-headless) ================= */
@@ -934,10 +953,13 @@ DSM.Game = class Game {
       bar.classList.toggle('hidden', !waitingState);
       if (waitingState) {
         // the bar shows the REMAINING time fraction of the allotted window:
-        // it only drains, and visibly grows exactly when time is gained
-        // (extension, holding message, confirmatory window)
+        // it only drains, grows exactly when time is gained (extension, hold,
+        // confirmatory window), and freezes while a suspension is running
         const conf = r.state === 'confirmatory';
-        const rem = this.wdRemaining(conf ? r.confirmDeadline : r.deadline);
+        let rem = this.wdRemaining(conf ? r.confirmDeadline : r.deadline);
+        if (r.holdUntil && r.holdUntil > this.clock) {
+          rem -= Math.min(rem, this.wdRemaining(r.holdUntil));
+        }
         const span = (conf ? r.confirmSpanTotal : r.spanTotal) || 15;
         const fill = Math.max(0, Math.min(100, 100 * rem / span));
         div.querySelector('.waitfill').style.width = fill + '%';
@@ -946,7 +968,8 @@ DSM.Game = class Game {
       const st = div.querySelector('.slotstate');
       let label = t('state_' + (r.state === 'closed' ? 'closed' : r.state));
       if (waitingState) {
-        const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
+        let rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
+        if (r.holdUntil && r.holdUntil > this.clock) rem -= Math.min(rem, this.wdRemaining(r.holdUntil));
         label += ' · ' + rem.toFixed(1) + ' wd left';
         if (r.pausedUntil && r.pausedUntil > this.clock) label += r.pauseReason === 'art4' ? ' · ⏸§4' : ' · ⏸+15';
         if (r.holdingUntil && r.holdingUntil > this.clock) label += ' · …hold';

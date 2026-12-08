@@ -45,6 +45,25 @@ DSM.Calendar = (function () {
     }
     return cur;
   }
+  // exact working minutes (9:00-17:00, Mon-Fri, no holidays) between two instants
+  function workingMinutesBetween(a, b) {
+    if (!(b > a)) return 0;
+    let total = 0;
+    const d = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+    const endDay = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+    while (d <= endDay) {
+      if (isWorkingDay(d)) {
+        const ds = new Date(d.getTime()); ds.setHours(9, 0, 0, 0);
+        const de = new Date(d.getTime()); de.setHours(17, 0, 0, 0);
+        const s = Math.max(a.getTime(), ds.getTime());
+        const e = Math.min(b.getTime(), de.getTime());
+        if (e > s) total += (e - s) / 60000;
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    return total;
+  }
+
   function workingDaysBetween(a, b) {
     // count of working days strictly after a, up to and including b
     let count = 0;
@@ -86,5 +105,5 @@ DSM.Calendar = (function () {
     }
     return cur;
   }
-  return { isWorkingDay, addWorkingDays, workingDaysBetween, nextWorkingDay, tick, HOLIDAYS_2026 };
+  return { isWorkingDay, addWorkingDays, workingDaysBetween, workingMinutesBetween, nextWorkingDay, tick, HOLIDAYS_2026 };
 })();
