@@ -13,7 +13,7 @@ out its slot at the top and counts down right there.
 
 The game currently runs in **endless mode**: there are no levels. A single
 little calendar in the top-right corner counts the whole working days left
-on the run — it starts at 30 days (~1.87 real seconds per working day);
+on the run — it starts at 40 days (~0.62 real seconds per working day);
 every request that receives an answer adds days weighted by how good the
 answer was (full disclosure +10, partial +5, not held +3, refused +2), and
 the run ends when the count reaches zero. A complete, uncluttered letter files itself
