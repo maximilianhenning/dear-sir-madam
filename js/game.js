@@ -670,7 +670,7 @@ DSM.Game = class Game {
     if (!this.useLevels && r.state === 'closed') {
       // endless mode: an answered request adds calendar days (better answer = more days),
       // ramps difficulty, and the slot goes back to drafting a fresh letter
-      this.addCalendar({ full: 20, partial: 10, not_held: 5, refused: 3 }[r.outcome] || 0);
+      this.addCalendar({ full: 30, partial: 15, not_held: 10, refused: 5 }[r.outcome] || 0);
       this.completedCycles++;
       this.speedMul = Math.min(2.2, this.speedMul * 1.03);
       if (this.player.maxJumps < 2 && this.stats.full + this.stats.partial > 0) {

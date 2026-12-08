@@ -78,8 +78,8 @@ function check(name, cond, detail) {
   const before = DSM.Calendar.workingDaysBetween(g.clock, g.runEnd);
   r0.state = 'closed'; r0.outcome = 'partial';
   g.registerOutcome(r0);
-  check('answer adds 10 calendar days for a partial disclosure',
-    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === before + 10);
+  check('answer adds 15 calendar days for a partial disclosure',
+    DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === before + 15);
   check('answered slot respawns as drafting', r0.state === 'drafting' && r0.gaps.every(gp => !gp.text));
 
   // shredder: green with clutter (removes clutter), red without (tears a part)
