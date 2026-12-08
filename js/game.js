@@ -65,6 +65,8 @@ DSM.Game = class Game {
     this.endPublished = false;
     this.tutorialScript = null;
     this.tutorialT = 0;
+    this.outcomeFlash = null; // outcome seal shown on a slot after a reply
+    this._auraUntil = 0;      // double-jump unlock aura (drawn on the player)
   }
 
   /* ---------------- run / level flow ---------------- */
@@ -169,7 +171,16 @@ DSM.Game = class Game {
   addCalendar() {
     this.calendarCount++;
     this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, this.CAL_DAYS);
-    this.toast('🗓 +5 working days — a new week');
+    if (!this.headless) {
+      const box = document.getElementById('calendars');
+      if (box) {
+        const el = document.createElement('div');
+        el.className = 'floatd';
+        el.textContent = '+5d';
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 1100);
+      }
+    }
   }
 
   // endless mode: a closed slot immediately becomes a fresh letter to draft
@@ -178,6 +189,7 @@ DSM.Game = class Game {
     r.sentClock = null; r.deadline = null; r.pausedUntil = null;
     r.events = []; r.confirmDeadline = null; r.clarDeadline = null;
     r.addrDeadline = null; r.holdingUntil = null; r.rerolled = false;
+    r.pauseReason = null; r._fx = null;
     r.gaps = this.mkGaps(1); // three-part letter: intro, request, ending
   }
 
@@ -383,7 +395,7 @@ DSM.Game = class Game {
       f.dead = true;
       const r = this.requests.find(r => r.state === 'clarification' && r.color === f.color) ||
                 this.requests.find(r => r.state === 'clarification');
-      if (r) { r.state = 'waiting'; r.clarDeadline = null; this.toast('✔ ' + DSM.i18n.t('t_confirm_open')); }
+      if (r) { r.state = 'waiting'; r.clarDeadline = null; }
       return;
     }
     if (f.type === 'appeal') {
@@ -399,12 +411,12 @@ DSM.Game = class Game {
       if (waiting) {
         // immediate Art. 4 exception event: clock pauses 5 working days
         waiting.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 5);
+        waiting.pauseReason = 'art4';
         waiting.deadline = DSM.Calendar.addWorkingDays(waiting.deadline, 5);
         this.toast('⚖ ' + DSM.i18n.t('t_refused').replace('{reason}', 'Art. 4 exception'));
       } else {
         const r = this.draftingTarget(f.color);
-        if (r) r.clutter++;
-        this.toast('⚠ ' + DSM.i18n.t('t_clutter'));
+        if (r) { r.clutter++; r._fx = { type: 'bad', until: this.time + 0.6 }; }
       }
       DSM.audio.play('refusal');
       this.combo = 0;
@@ -421,15 +433,15 @@ DSM.Game = class Game {
           this.activeSlot = r.slot;
           this.combo++;
           this.stats.words += f.text.split(/\s+/).length * 3;
-          if (this.combo % 5 === 0) { this.toast(DSM.i18n.t('t_scoop').replace('{n}', this.combo)); this.stats.scoopBest = Math.max(this.stats.scoopBest, this.combo); }
+          if (this.combo % 5 === 0) this.stats.scoopBest = Math.max(this.stats.scoopBest, this.combo);
           DSM.audio.play(r.color);
           return;
         }
         // that colour doesn't need this part: clutter on its own request
         f.dead = true;
         r.clutter++;
+        r._fx = { type: 'bad', until: this.time + 0.6 };
         this.combo = 0;
-        this.toast(DSM.i18n.t('t_clutter'));
         DSM.audio.play('junk');
         return;
       }
@@ -444,7 +456,7 @@ DSM.Game = class Game {
         const cluttered = this.requests.filter(r => r.clutter > 0);
         const r = this.rng.pick(cluttered);
         r.clutter--;
-        this.toast('✔ ' + DSM.i18n.t('t_shred_clean'));
+        r._fx = { type: 'good', until: this.time + 0.6 };
         DSM.audio.play('shredder');
       } else {
         // red: tears a random filled part out of a drafting request
@@ -453,8 +465,8 @@ DSM.Game = class Game {
           const r = this.rng.pick(filled);
           const g = this.rng.pick(r.gaps.filter(g => g.text));
           g.text = null;
+          r._fx = { type: 'bad', until: this.time + 0.6 };
           this.combo = 0;
-          this.toast('✖ ' + DSM.i18n.t('t_shred_fill'));
         }
         DSM.audio.play('shredder');
       }
@@ -464,9 +476,8 @@ DSM.Game = class Game {
     f.dead = true;
     const jt = this.requests.find(r => r.slot === this.activeSlot && r.state === 'drafting') ||
               this.requests.find(r => r.state === 'drafting');
-    if (jt) jt.clutter++;
+    if (jt) { jt.clutter++; jt._fx = { type: 'bad', until: this.time + 0.6 }; }
     this.combo = 0;
-    this.toast(DSM.i18n.t('t_clutter'));
     DSM.audio.play('junk');
   }
 
@@ -481,12 +492,11 @@ DSM.Game = class Game {
     const F = DSM.content.fragments;
     const item = F.bonus.find(b => b.id === id);
     const name = item ? item.name : id;
-    this.toast('✦ ' + name);
     switch (id) {
       case 'postal':
         this.postalCards++;
         // pre-empt any pending address demand
-        this.requests.forEach(r => { if (r.addrDeadline) { r.addrDeadline = null; this.toast('✔ address demand pre-empted'); } });
+        this.requests.forEach(r => { r.addrDeadline = null; });
         break;
       case 'casestar': {
         // speed up processing: halve remaining time on the active waiting request
@@ -512,7 +522,6 @@ DSM.Game = class Game {
             stalled.state = 'closed';
             stalled.outcome = this.rng.chance(0.5) ? 'full' : 'partial';
             this.registerOutcome(stalled);
-            this.toast('☎ ' + DSM.i18n.t('t_ombudsman'));
           }
         }
         break;
@@ -550,7 +559,6 @@ DSM.Game = class Game {
     r.events.push({ at: new Date(r.deadline.getTime()), type: 'reply' });
     this.stats.sent++;
     this.unlock('sent');
-    this.toast('✉ ' + DSM.i18n.t('t_ack').replace('{case}', r.caseNo));
     if (this.onEvent) this.onEvent({ type: 'sent', slot: r.slot });
     return true;
   }
@@ -565,19 +573,17 @@ DSM.Game = class Game {
       // clarification window (7 working days)
       if (r.state === 'clarification' && r.clarDeadline && this.clock >= r.clarDeadline) {
         r.state = 'closed'; r.outcome = 'closed_clarification';
-        this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
+        this.outcomeFlash = { slot: r.slot, sym: '✖', key: 'seal_missed', until: this.time + 2 };
         if (!this.useLevels) this.respawnRequest(r);
       }
       // address demand auto-resolves after 7 wd if no postal card was used (friction!)
       if (r.addrDeadline && this.clock >= r.addrDeadline) {
         r.addrDeadline = null;
-        this.toast('✔ address provided — clock resumes');
       }
       // confirmatory window (15 working days)
       if (r.state === 'confirmatory' && r.confirmDeadline && this.clock >= r.confirmDeadline) {
         r.state = 'closed'; r.outcome = 'refused';
         this.registerOutcome(r);
-        this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
       }
     }
     // a complete, uncluttered letter files itself automatically
@@ -591,15 +597,14 @@ DSM.Game = class Game {
       case 'ack': break; // toast already shown at send
       case 'address':
         this.unlock('address');
-        if (this.postalCards > 0) { this.postalCards--; this.toast('✔ ' + DSM.i18n.t('t_address') + ' (pre-empted by Postal Address Card)'); }
-        else { r.addrDeadline = DSM.Calendar.addWorkingDays(this.clock, 7); this.toast('⚠ ' + DSM.i18n.t('t_address')); }
+        if (this.postalCards > 0) { this.postalCards--; }
+        else r.addrDeadline = DSM.Calendar.addWorkingDays(this.clock, 7);
         break;
       case 'clarification':
         if (r.state === 'waiting') {
           this.unlock('clarification');
           r.state = 'clarification';
           r.clarDeadline = DSM.Calendar.addWorkingDays(this.clock, 7); // 7 working days to respond
-          this.toast('? ' + DSM.i18n.t('t_clarification'));
           for (let i = 0; i < 3; i++) this.spawnFragment('clarify', r.color, null, 0.55);
         }
         break;
@@ -608,13 +613,12 @@ DSM.Game = class Game {
         r.pausedUntil = DSM.Calendar.addWorkingDays(this.clock, 15);
         r.deadline = DSM.Calendar.addWorkingDays(r.deadline, 15); // single extension, Art. 7(3)
         r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.deadline.getTime()), type: 'reply' }]);
-        this.toast('⏸ ' + DSM.i18n.t('t_extension'));
+        r.pauseReason = 'ext';
         break;
       case 'holding':
         this.unlock('silence');
         r.holdingUntil = DSM.Calendar.addWorkingDays(this.clock, 10);
         r.events = r.events.filter(e => e.type !== 'reply').concat([{ at: new Date(r.holdingUntil.getTime()), type: 'reply' }]);
-        this.toast('… ' + DSM.i18n.t('t_holding'));
         break;
       case 'reply':
         if (r.state === 'waiting') this.reply(r);
@@ -647,7 +651,6 @@ DSM.Game = class Game {
       r.state = 'closed';
       r.outcome = outcome;
       this.registerOutcome(r);
-      if (outcome === 'not_held' && this.rng.chance(0.5)) this.toast('↪ ' + DSM.i18n.t('t_reroute'));
     }
   }
 
@@ -658,7 +661,6 @@ DSM.Game = class Game {
     r.confirmDeadline = null;
     r.deadline = DSM.Calendar.addWorkingDays(this.clock, 15);
     r.events = [{ at: new Date(r.deadline.getTime()), type: 'reply' }];
-    this.toast('⚖ ' + DSM.i18n.t('t_confirm_open'));
     if (this.onEvent) this.onEvent({ type: 'confirmatory', slot: r.slot });
   }
 
@@ -668,6 +670,9 @@ DSM.Game = class Game {
     else if (r.outcome === 'refused') { this.stats.refused++; }
     else if (r.outcome === 'not_held') { this.stats.not_held++; }
     if (this.onEvent) this.onEvent({ type: 'outcome', outcome: r.outcome, slot: r.slot });
+    const seals = { full: ['✔', 'seal_full'], partial: ['▤', 'seal_partial'], not_held: ['∅', 'seal_notheld'], refused: ['✖', 'seal_refused'] };
+    const seal = seals[r.outcome];
+    if (seal && r.state === 'closed') this.outcomeFlash = { slot: r.slot, sym: seal[0], key: seal[1], until: this.time + 2 };
     if (!this.useLevels && r.state === 'closed') {
       // endless mode: an answered request adds a new calendar week, ramps difficulty,
       // and the slot goes back to drafting a fresh letter
@@ -676,7 +681,7 @@ DSM.Game = class Game {
       this.speedMul = Math.min(2.2, this.speedMul * 1.03);
       if (this.player.maxJumps < 2 && this.stats.full + this.stats.partial > 0) {
         this.player.maxJumps = 2;
-        if (!this.headless) this.toast('⤴ ' + DSM.i18n.t('t_doublejump'));
+        this._auraUntil = this.time + 1.5;
       }
       this.respawnRequest(r);
     }
@@ -723,8 +728,6 @@ DSM.Game = class Game {
     if (!this.unlocks.has(id)) {
       this.unlocks.add(id);
       localStorage.setItem('dsm_unlocks', JSON.stringify(Array.from(this.unlocks)));
-      const entry = DSM.content.rights.entries.find(e => e.id === id);
-      if (entry) this.toast('📖 ' + DSM.i18n.t('t_rights').replace('{title}', entry.title));
     }
   }
 
@@ -781,8 +784,18 @@ DSM.Game = class Game {
     this.hudTimer = 0;
   }
 
+  updateCodexBadge() {
+    if (this.headless) return;
+    const b = document.getElementById('btn-codex');
+    if (!b) return;
+    const seen = parseInt(localStorage.getItem('dsm_codex_seen') || '0', 10);
+    const fresh = Math.max(0, this.unlocks.size - seen);
+    b.textContent = DSM.i18n.t('codex') + (fresh > 0 ? ' ' + DSM.i18n.t('codexNew').replace('{n}', fresh) : '');
+  }
+
   showScreen(name) {
     this.screen = name || 'play';
+    if (name === 'title') this.updateCodexBadge();
     ['title', 'intro', 'end', 'codex', 'credits'].forEach(s => {
       const el = document.getElementById('screen-' + s);
       if (el) el.classList.toggle('hidden', s !== name);
@@ -820,6 +833,7 @@ DSM.Game = class Game {
   buildCodex() {
     const list = document.getElementById('codex-list');
     list.innerHTML = '';
+    localStorage.setItem('dsm_codex_seen', String(this.unlocks.size));
     for (const e of DSM.content.rights.entries) {
       const unlocked = this.unlocks.has(e.id);
       const div = document.createElement('div');
@@ -930,24 +944,41 @@ DSM.Game = class Game {
         const fill = Math.max(0, Math.min(100, 100 * (1 - rem / total)));
         div.querySelector('.waitfill').style.width = fill + '%';
       }
+      // reason chips: extension / Art. 4 pause / holding message on the countdown line
       const st = div.querySelector('.slotstate');
       let label = t('state_' + (r.state === 'closed' ? 'closed' : r.state));
       if (waitingState) {
         const rem = this.wdRemaining(r.state === 'confirmatory' ? r.confirmDeadline : r.deadline);
         label += ' · ' + rem.toFixed(1) + ' wd left';
-        if (r.pausedUntil && r.pausedUntil > this.clock) label += ' ⏸';
+        if (r.pausedUntil && r.pausedUntil > this.clock) label += r.pauseReason === 'art4' ? ' · ⏸§4' : ' · ⏸+15';
+        if (r.holdingUntil && r.holdingUntil > this.clock) label += ' · …hold';
       }
       st.textContent = (r.caseNo ? r.caseNo + ' — ' : '') + label;
-      // stuck conditions show as overlays on the slot itself, naming the block to catch
-      const ov = div.querySelector('.overlay');
-      const stuck = r.state === 'confirmatory' ? { sym: '⚖', key: 'overlay_appeal' } :
-                    r.state === 'clarification' ? { sym: '?', key: 'overlay_clarify' } :
-                    r.addrDeadline ? { sym: '✆', key: 'overlay_address' } : null;
-      ov.classList.toggle('hidden', !stuck);
-      if (stuck) {
-        ov.innerHTML = '<div class="ov-sym">' + stuck.sym + '</div><div class="ov-txt">' + t(stuck.key) + '</div>';
+      // clutter / shred feedback: brief outline flash on the affected slot
+      div.classList.toggle('fx-good', !!(r._fx && r._fx.type === 'good' && this.time < r._fx.until));
+      div.classList.toggle('fx-bad', !!(r._fx && r._fx.type === 'bad' && this.time < r._fx.until));
+      // outcome seal for a fresh reply, else the stuck overlay naming the block to catch
+      const flash = this.outcomeFlash && this.time < this.outcomeFlash.until && this.outcomeFlash.slot === i ? this.outcomeFlash : null;
+      const ovData = flash ? { sym: flash.sym, key: flash.key, cls: 'seal' } :
+                     r.state === 'confirmatory' ? { sym: '⚖', key: 'overlay_appeal', cls: '' } :
+                     r.state === 'clarification' ? { sym: '?', key: 'overlay_clarify', cls: '' } :
+                     r.addrDeadline ? { sym: '✆', key: 'overlay_address', cls: '' } : null;
+      const ovKey = ovData ? ovData.cls + ':' + ovData.key : '';
+      if (ovKey !== div.dataset.ovkey) {
+        const ov = div.querySelector('.overlay');
+        ov.classList.toggle('hidden', !ovData);
+        ov.classList.toggle('seal', !!(ovData && ovData.cls));
+        if (ovData) ov.innerHTML = '<div class="ov-sym">' + ovData.sym + '</div><div class="ov-txt">' + t(ovData.key) + '</div>';
+        div.dataset.ovkey = ovKey;
       }
     });
+    if (this.outcomeFlash && this.time >= this.outcomeFlash.until) this.outcomeFlash = null;
+    // combo meter next to the word count
+    const cb = document.getElementById('combo');
+    if (cb) cb.textContent = this.combo > 1 ? '×' + this.combo : '';
+    // inventory: postal address cards currently held
+    const inv = document.getElementById('inventory');
+    if (inv) inv.textContent = this.postalCards > 0 ? '✆ ×' + this.postalCards : '';
   }
 
   showTooltip(ev, r) {
@@ -957,7 +988,15 @@ DSM.Game = class Game {
       clarification: 'Art. 6/7 practice: respond within 7 working days or the request closes.',
       confirmatory: 'Art. 8: after a refusal you have 15 working days to ask for a review.',
     };
-    tip.textContent = hints[r.state] || '';
+    let hint = hints[r.state] || '';
+    if (r.pausedUntil && r.pausedUntil > this.clock) {
+      hint = r.pauseReason === 'art4'
+        ? 'Art. 4 exception event: the clock is paused for 5 working days.'
+        : 'Art. 7(3): a single 15-working-day extension. Reasons required. Clock paused.';
+    } else if (r.holdingUntil && r.holdingUntil > this.clock) {
+      hint = 'Holding message: "We will reply as soon as possible. We regret this additional delay."';
+    }
+    tip.textContent = hint;
     tip.style.left = Math.min(ev.clientX + 12, window.innerWidth - 320) + 'px';
     tip.style.top = (ev.clientY + 12) + 'px';
     tip.classList.remove('hidden');
@@ -1105,6 +1144,14 @@ DSM.Game = class Game {
     const p = this.player;
     const C = DSM.COLORS[this.activeRequest().color];
     ctx.save();
+    if (this._auraUntil && this.time < this._auraUntil) {
+      ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 30;
+      ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -26, 34, 0, 7);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
     ctx.translate(p.x + p.w / 2, p.y + p.h);
     if (p.face < 0) ctx.scale(-1, 1);
     // legs
