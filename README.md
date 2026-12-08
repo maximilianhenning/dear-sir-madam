@@ -13,8 +13,8 @@ out its slot at the top and counts down right there.
 
 The game currently runs in **endless mode**: there are no levels — a stack of
 little calendars in the top-right corner counts down your remaining working
-days. One calendar is a working week of 5 days (16.8 real seconds per working
-day, so a week lasts ~84 seconds); the run starts with four calendars and every
+days. One calendar is a working week of 5 days (5.6 real seconds per working
+day, so a week lasts ~28 seconds); the run starts with four calendars and every
 request that receives an answer adds a new one to the stack. Calendars vanish
 once they run down to zero; the run ends when the whole stack is gone. Clutter
 can only be removed by catching a green shredder block (they glow red and tear

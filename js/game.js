@@ -22,7 +22,7 @@ DSM.Game = class Game {
     this.rng = new DSM.RNG(this.seed);
     // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
     // A week is 5 working days; the day is stretched so a week still lasts ~84 real seconds.
-    this.daySeconds = opts.daySeconds || 16.8;
+    this.daySeconds = opts.daySeconds || 5.6;
     this.CAL_DAYS = 5;   // working days per calendar-week
     this.CAL_START = 4;  // initial calendar stack (the first reply takes 15 wd = 3 weeks)
     this.slowMul = opts.slow ? 0.75 : 1.0;
