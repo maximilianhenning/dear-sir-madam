@@ -1101,15 +1101,15 @@ DSM.Game = class Game {
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       if (f.type === 'junk') { ctx.fillStyle = '#6b4f2a55'; ctx.beginPath(); ctx.arc(f.w / 5, -f.h / 5, 6, 0, 7); ctx.fill(); }
-      if (C) { ctx.fillStyle = C.hex; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'left'; ctx.fillText(C.sym, -f.w / 2 + 5, -f.h / 2 + 14); }
-      // part symbol (■ intro / ● request / ★ ending) in the top-right corner, big
+      // single corner symbol: the part this block fills (■ intro / ● request / ★ ending)
+      // or '?' / '⚖' for clarify and appeal blocks; the institution is the border colour
       if (f.partSym) {
         ctx.fillStyle = C ? C.hex : '#222';
-        ctx.font = 'bold 24px monospace'; ctx.textAlign = 'right';
-        ctx.fillText(f.partSym, f.w / 2 - 6, -f.h / 2 + 18);
+        ctx.font = 'bold 24px monospace'; ctx.textAlign = 'left';
+        ctx.fillText(f.partSym, -f.w / 2 + 6, -f.h / 2 + 20);
       }
       ctx.fillStyle = '#222'; ctx.font = '8px monospace'; ctx.textAlign = 'left';
-      this.wrapText(ctx, f.text, -f.w / 2 + (C ? 20 : 4), -f.h / 2 + 15, f.w - (C ? 26 : 8) - (f.partSym ? 24 : 0), 9);
+      this.wrapText(ctx, f.text, -f.w / 2 + (f.partSym ? 28 : 4), -f.h / 2 + 15, f.w - (f.partSym ? 32 : 8), 9);
     }
     ctx.restore();
   }
