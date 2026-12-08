@@ -346,7 +346,9 @@ DSM.Game = class Game {
       text = '⚖ ' + 'Confirmatory application — Art. 8'; w = 150; h = 34;
     }
     const vy = this.levelSpeed() * (spdMul || 1) * this.rng.range(0.9, 1.15);
-    const canSwitch = (this.levelIndex >= 2 || (this.levelIndex < 0 && this.completedCycles >= 2)) && type === 'build' && this.rng.chance(0.3); // rerouted fragment switches colour mid-fall
+    // 'rerouted' mid-fall colour switches disabled: a block's colour never changes
+    // const canSwitch = (this.levelIndex >= 2 || (this.levelIndex < 0 && this.completedCycles >= 2)) && type === 'build' && this.rng.chance(0.3);
+    const canSwitch = false;
     this.fragments.push({
       type, color: color || null, id, text, w, h,
       x: this.rng.range(30, this.W - 30 - w),
@@ -365,7 +367,7 @@ DSM.Game = class Game {
     for (const f of this.fragments) {
       f.y += f.vy * dt;
       f.x += (f.drift + this.wind) * dt;
-      if (f.switchColor && f.y > this.H * 0.45) { f.color = f.switchColor; f.switchColor = null; } // "rerouted mid-fall"
+      // if (f.switchColor && f.y > this.H * 0.45) { f.color = f.switchColor; f.switchColor = null; } // "rerouted mid-fall"
       if (f.x < 5 || f.x > this.W - 5 - f.w) f.drift *= -1;
       // collision with player
       if (!f.dead &&
