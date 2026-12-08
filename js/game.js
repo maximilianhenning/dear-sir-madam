@@ -22,7 +22,7 @@ DSM.Game = class Game {
     this.rng = new DSM.RNG(this.seed);
     // 1 working day = 480 game-minutes (9:00–17:00). daySeconds = real seconds per working day.
     // A week is 5 working days; the day is stretched so a week still lasts ~84 real seconds.
-    this.daySeconds = opts.daySeconds || 5.6;
+    this.daySeconds = opts.daySeconds || 5.6 / 3; // ~1.87 real seconds per working day
     this.CAL_DAYS = 5;   // working days per calendar-week
     this.CAL_START = 4;  // initial calendar stack (the first reply takes 15 wd = 3 weeks)
     this.slowMul = opts.slow ? 0.75 : 1.0;
@@ -260,6 +260,17 @@ DSM.Game = class Game {
     if (this.spawnTimer <= 0) {
       const density = this.level.density * (1 + 0.15 * this.completedCycles);
       this.spawnTimer = Math.max(0.35, 1.5 / density) * this.rng.range(0.7, 1.3);
+      // stuck requests keep getting fresh copies of the fragment that unsticks them
+      const clar = this.requests.find(r => r.state === 'clarification');
+      const app = this.requests.find(r => r.state === 'confirmatory');
+      const addr = this.requests.find(r => r.addrDeadline);
+      if (clar && this.rng.chance(0.6)) {
+        this.spawnFragment('clarify', clar.color, null, 0.8);
+      } else if (app && this.rng.chance(0.6)) {
+        this.spawnFragment('appeal', app.color, null, 0.7);
+      } else if (addr && this.rng.chance(0.35)) {
+        this.spawnFragment('bonus', null, 'postal');
+      } else {
       const roll = this.rng.next();
       if (roll < 0.55) {
         // build fragment: mostly primary colour, some of the others
@@ -280,11 +291,14 @@ DSM.Game = class Game {
         if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
         else this.spawnFragment('junk');
       } else if (roll < 0.87) {
-        this.spawnFragment('bonus');
+        // an open address demand biases the bonus spawn towards the Postal Address Card
+        if (this.requests.some(r => r.addrDeadline) && this.rng.chance(0.5)) this.spawnFragment('bonus', null, 'postal');
+        else this.spawnFragment('bonus');
       } else if (roll < 0.92) {
         this.spawnFragment('refusal');
       } else {
         this.spawnFragment('shredder'); // green while any request carries clutter
+      }
       }
     }
     // wind gusts from level 4 (printer-jet currents); endless mode ramps with completed requests
@@ -309,7 +323,7 @@ DSM.Game = class Game {
       const item = this.rng.pick(F.junk);
       text = item.text; id = item.id; w = Math.min(200, 60 + text.length * 2.6); h = 30;
     } else if (type === 'bonus') {
-      const item = this.rng.pick(F.bonus);
+      const item = bonusId ? F.bonus.find(b => b.id === bonusId) : this.rng.pick(F.bonus);
       id = item.id; text = item.name; w = 120; h = 34;
     } else if (type === 'refusal') {
       text = F.refusalText; w = 110; h = 30;
