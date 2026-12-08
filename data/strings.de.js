@@ -1,4 +1,5 @@
-{
+window.DSM_STRINGS = window.DSM_STRINGS || {};
+DSM_STRINGS["de"] = {
   "tagline": "Ein Arcade-Spiel über das EU-Recht auf Dokumentenzugang — Verordnung (EG) Nr. 1049/2001, im Stil von asktheeu.org.",
   "blurb": "Du bist Marta, freiberufliche Journalistin in Brüssel. Textfetzen von Anträgen regnen herab. Fange die richtigen für deinen aktiven Antrag, weiche dem Müll aus, jongliere mit drei Institutionen — und überstehe das Warten: 15 Arbeitstage, eine einmalige Fristverlängerung, Zweitanträge, behördliches Schweigen.",
   "start": "SCHICHT BEGINNEN",
@@ -82,4 +83,4 @@
   "ombudsman": "Europäischer Bürgerbeauftragter — Entscheidung zur Einmal-Verlängerungsregel (Art. 8(2))",
   "eurlex": "EUR-Lex — Verordnung (EG) Nr. 1049/2001: Fristen und Rechtsbehelfe",
   "creditsDisclaimer": "Alle Fälle aus echten Antragsverlauf-Mustern dramatisiert. Die Statistiken im Spiel verweisen auf die obigen Quellen. Keine Rechtsberatung."
-}
+};

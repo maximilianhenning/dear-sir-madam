@@ -82,6 +82,14 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  function fatal(err) {
+    window.__errors.push('boot: ' + String(err && err.message || err));
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;top:8px;left:8px;right:8px;z-index:99;background:#d40000;color:#fff;padding:10px;font:14px monospace;border:3px solid #fff';
+    el.textContent = 'Failed to start: ' + String(err && err.message || err) + ' — serve the folder over HTTP (e.g. node serve / python -m http.server) or check the console.';
+    document.body.appendChild(el);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => boot().catch(fatal));
+  else boot().catch(fatal);
 })();

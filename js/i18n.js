@@ -1,4 +1,5 @@
-/* i18n: string files in data/strings.<lang>.json, EN fallback. */
+/* i18n: string tables in data/strings.<lang>.js (window.DSM_STRINGS), EN fallback.
+ * Plain scripts so it also works from file:// without fetch. */
 window.DSM = window.DSM || {};
 
 DSM.i18n = (function () {
@@ -8,16 +9,9 @@ DSM.i18n = (function () {
 
   async function load(l) {
     lang = l || 'en';
-    try {
-      const [main, en] = await Promise.all([
-        fetch('data/strings.' + lang + '.json').then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch('data/strings.en.json').then(r => r.json()).catch(() => ({})),
-      ]);
-      strings = main || {};
-      fallback = en || {};
-    } catch (e) {
-      strings = {}; fallback = {};
-    }
+    const S = window.DSM_STRINGS || {};
+    strings = S[lang] || {};
+    fallback = S.en || {};
   }
   function t(key) {
     return strings[key] !== undefined ? strings[key] : (fallback[key] !== undefined ? fallback[key] : key);

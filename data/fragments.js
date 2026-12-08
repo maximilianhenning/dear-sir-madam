@@ -1,4 +1,5 @@
-{
+window.DSM_DATA = window.DSM_DATA || {};
+DSM_DATA.fragments = {
   "build": {
     "blue": [
       { "id": "b1", "text": "…minutes of meetings between Commissioner cabinets and interest representatives, held between 1 March and 30 June 2026" },
@@ -42,4 +43,4 @@
     { "id": "eraser", "name": "Eraser", "desc": "Clears one cluttered fragment from your request." }
   ],
   "refusalText": "REFUSAL"
-}
+};

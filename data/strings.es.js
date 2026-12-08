@@ -1,4 +1,5 @@
-{
+window.DSM_STRINGS = window.DSM_STRINGS || {};
+DSM_STRINGS["es"] = {
   "tagline": "Un juego arcade sobre el derecho de acceso a documentos de la UE — Reglamento (CE) n.º 1049/2001, al estilo de asktheeu.org.",
   "blurb": "Eres Marta, periodista freelance en Bruselas. Caen fragmentos de texto de solicitudes. Atrapa los correctos para tu solicitud activa, esquiva la basura, haz malabares con tres instituciones — y sobrevive a la espera: 15 días hábiles, una única prórroga, solicitudes confirmatorias, silencio administrativo.",
   "start": "EMPEZAR TURNO",
@@ -82,4 +83,4 @@
   "ombudsman": "Defensor del Pueblo Europeo — decisión sobre la regla de prórroga única (art. 8(2))",
   "eurlex": "EUR-Lex — Reglamento (CE) n.º 1049/2001: plazos y recursos",
   "creditsDisclaimer": "Todos los casos dramatizados a partir de solicitudes reales. Las estadísticas del juego remiten a las fuentes anteriores. No es asesoramiento jurídico."
-}
+};

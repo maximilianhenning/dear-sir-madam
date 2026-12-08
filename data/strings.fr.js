@@ -1,4 +1,5 @@
-{
+window.DSM_STRINGS = window.DSM_STRINGS || {};
+DSM_STRINGS["fr"] = {
   "tagline": "Un jeu d'arcade sur le droit d'accès aux documents de l'UE — règlement (CE) n° 1049/2001, dans l'esprit d'asktheeu.org.",
   "blurb": "Vous êtes Marta, journaliste freelance à Bruxelles. Des fragments de demande tombent du ciel. Attrapez les bons pour votre demande active, esquivez les mauvais, jonglez entre trois institutions — et survivez à l'attente : 15 jours ouvrables, une seule prolongation, demandes confirmatoires, silence administratif.",
   "start": "COMMENCER",
@@ -82,4 +83,4 @@
   "ombudsman": "Médiateur européen — décision illustrant la règle de la prolongation unique (art. 8(2))",
   "eurlex": "EUR-Lex — règlement (CE) n° 1049/2001 : délais et recours",
   "creditsDisclaimer": "Tous les cas sont dramatisés à partir de demandes réelles. Les statistiques du jeu renvoient aux sources ci-dessus. Pas un conseil juridique."
-}
+};

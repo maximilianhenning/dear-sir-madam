@@ -1,4 +1,5 @@
-{
+window.DSM_DATA = window.DSM_DATA || {};
+DSM_DATA.rights = {
   "entries": [
     { "id": "timelimit", "unlock": "sent", "title": "15 working days — Art. 7, Reg. 1049/2001", "text": "Institutions must grant or refuse within 15 working days. Weekends and EU holidays do not count — watch the calendar in the Waiting Tray." },
     { "id": "extension", "unlock": "extension", "title": "The single extension — Art. 7(3)", "text": "In exceptional cases the limit may be extended ONCE by 15 additional working days, and reasons must be given. Two extensions in a row are not allowed." },
@@ -13,4 +14,4 @@
     { "id": "metoo", "unlock": "metoo", "title": "The 'Me Too' feature", "text": "On asktheeu.org you can say 'me too' to a published request and receive the same documents when they are released — for free." },
     { "id": "stats", "unlock": "end", "title": "The real numbers", "text": "Council replies 2011–2013 averaged 20 working days (legal max: 15); extensions in 32% of cases; only 28% full disclosure. AskTheEU 2011–2012 (214 requests): 37% full, 28% partial, 19% 'not held', 6% refused." }
   ]
-}
+};

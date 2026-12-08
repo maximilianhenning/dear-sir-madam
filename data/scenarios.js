@@ -1,4 +1,5 @@
-{
+window.DSM_DATA = window.DSM_DATA || {};
+DSM_DATA.scenarios = {
   "storyStart": "2026-03-02T09:00:00",
   "storyDeadlineWd": 60,
   "levels": [
@@ -125,4 +126,4 @@
       }
     }
   ]
-}
+};

@@ -11,11 +11,12 @@ applications, administrative silence.
 
 ## Run
 
-No backend — serve the folder statically and open it:
+No backend. Just open `index.html` directly in a browser (works from `file://`),
+or serve the folder statically if you prefer:
 
 ```
 cd "Dear Sir Madam"
-python3 -m http.server 8000
+python3 -m http.server 8000   # or: npx serve
 # open http://localhost:8000/
 ```
 
@@ -58,7 +59,7 @@ the length-prefixed `[0,id,command,params]` protocol — e.g. `WebDriver:NewSess
 - `js/calendar.js` — working-day calendar (Mon–Fri + EU holidays; all countdowns use it)
 - `js/game.js` — engine: fixed-timestep loop, player, fragments, request state machine
 - `js/sim.js` — headless simulation + bot
-- `data/*.json` — all content is data-driven: fragments, scenarios, rights codex, strings (EN/FR/DE/ES)
+- `data/*.js` — all content is data-driven plain-JS data files (fragments, scenarios, rights codex, strings EN/FR/DE/ES). They load via `<script>` tags so the game also runs when opened directly via `file://` — no server needed.
 
 ## Sources
 

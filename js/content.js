@@ -9,13 +9,13 @@ DSM.COLORS = {
 
 DSM.content = {
   fragments: null, scenarios: null, rights: null,
+  // Data lives in data/*.js (window.DSM_DATA) so the game works from file:// too.
   async load() {
-    const [f, s, r] = await Promise.all([
-      fetch('data/fragments.json').then(r => r.json()),
-      fetch('data/scenarios.json').then(r => r.json()),
-      fetch('data/rights.json').then(r => r.json()),
-    ]);
-    this.fragments = f; this.scenarios = s; this.rights = r;
+    const D = window.DSM_DATA || {};
+    if (!D.fragments || !D.scenarios || !D.rights) {
+      throw new Error('DSM_DATA missing — data/*.js files failed to load');
+    }
+    this.fragments = D.fragments; this.scenarios = D.scenarios; this.rights = D.rights;
     return this;
   },
 };

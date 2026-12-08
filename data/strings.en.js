@@ -1,4 +1,5 @@
-{
+window.DSM_STRINGS = window.DSM_STRINGS || {};
+DSM_STRINGS["en"] = {
   "tagline": "An arcade game about the EU's right of access to documents — Regulation (EC) No 1049/2001, asktheeu.org style.",
   "blurb": "You are Marta, freelance journalist in Brussels. Fragments of request text rain down. Catch the right ones for your active request, dodge the junk, juggle three institutions at once — and survive the waiting game: 15 working days, one extension, confirmatory applications, administrative silence.",
   "start": "START SHIFT",
@@ -83,4 +84,4 @@
   "ombudsman": "European Ombudsman — decision illustrating the single-extension rule (Art. 8(2))",
   "eurlex": "EUR-Lex — Regulation (EC) No 1049/2001 summary of time limits and appeals",
   "creditsDisclaimer": "All cases dramatised from real request patterns. Statistics in-game trace to the sources above. Not legal advice."
-}
+};
