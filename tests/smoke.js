@@ -112,6 +112,14 @@ function check(name, cond, detail) {
   check('amber fragment fills the amber request',
     amber.gaps.some(gp => gp.part === 'intro' && gp.text === f.text));
 
+  // Quick Hit bonus card: +5 calendar days on catch
+  {
+    const before = DSM.Calendar.workingDaysBetween(g.clock, g.runEnd);
+    g.applyBonus('quickhit');
+    check('Quick Hit adds 5 calendar days',
+      DSM.Calendar.workingDaysBetween(g.clock, g.runEnd) === before + 5);
+  }
+
   // background music: the embedded Ode to Joy parses and looks sane
   console.log('music:');
   const D = window.DSM_DATA || {};

@@ -70,6 +70,7 @@ DSM_DATA.fragments = {
   ],
   "bonus": [
     { "id": "postal", "name": "Postal Address Card", "desc": "Pre-empts the institution's postal-address demand (pauses the 15-day clock in real life)." },
+    { "id": "quickhit", "name": "Quick Hit", "desc": "+5 working days on the calendar, right away." },
     // { "id": "casestar", "name": "Case Number Star (GESTDEM/EASE)", "desc": "Quote your case number: speeds up processing." },
     // { "id": "badge1049", "name": "Regulation 1049 Badge", "desc": "Forces handling as a documents request with appeal rights — not a mere information request." },
     // { "id": "ombudsman", "name": "Ombudsman Phone", "desc": "One-shot: instantly resolves one stalled request. The complaint is free (once per level)." },

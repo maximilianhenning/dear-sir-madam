@@ -493,6 +493,9 @@ DSM.Game = class Game {
         // pre-empt any pending address demand
         this.requests.forEach(r => { r.addrDeadline = null; });
         break;
+      case 'quickhit':
+        this.addCalendar(5);
+        break;
 // temporarily disabled — re-enable together with their data/fragments.js entries:
 //       case 'casestar': {
 //         // speed up processing: halve remaining time on the active waiting request
@@ -1102,7 +1105,7 @@ DSM.Game = class Game {
       ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h); ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.shadowBlur = 0;
       // big icon of the pickup: the postal address card is an envelope
-      const icon = f.id === 'postal' ? '✉' : '✦';
+      const icon = f.id === 'postal' ? '✉' : f.id === 'quickhit' ? '⚡' : '✦';
       ctx.fillStyle = '#333'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'left';
       ctx.fillText(icon, -f.w / 2 + 6, -f.h / 2 + 20);
       ctx.fillStyle = '#333'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'left';
