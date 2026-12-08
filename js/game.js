@@ -32,7 +32,7 @@ DSM.Game = class Game {
     this.bot = null; // optional bot policy: fn(game) -> input
     this.onEvent = opts.onEvent || null; // hook for sim/tests
 
-    this.input = { left: false, right: false, jump: false, send: false };
+    this.input = { left: false, right: false, jump: false };
     this.screen = 'title';
     this.resetRunState();
   }
@@ -216,7 +216,7 @@ DSM.Game = class Game {
     this.updateParticles(dt);
 
     // consume one-shot inputs
-    this.input.jump = false; this.input.send = false;
+    this.input.jump = false;
   }
 
   updatePlayer(dt) {
@@ -566,10 +566,9 @@ DSM.Game = class Game {
         this.toast('✖ ' + DSM.i18n.t('t_confirm_missed'));
       }
     }
-    // handle send input: send the first ready request
-    if (this.input.send) {
-      const ready = this.requests.find(r => this.canSend(r));
-      if (ready) this.sendRequest(ready);
+    // a complete, uncluttered letter files itself automatically
+    for (const r of this.requests) {
+      if (this.canSend(r)) this.sendRequest(r);
     }
   }
 
@@ -845,11 +844,7 @@ DSM.Game = class Game {
       div.dataset.slot = i;
       div.innerHTML =
         '<span class="sym">' + C.sym + '</span><span class="slotname">' + r.name + '</span>' +
-        '<button class="sendbtn" data-i18n="send"></button>' +
         '<div class="gaps"></div><div class="waitbar hidden"><div class="waitfill"></div></div><div class="slotstate"></div>';
-      div.addEventListener('click', e => {
-        if (e.target.classList.contains('sendbtn') && this.canSend(r)) this.sendRequest(r);
-      });
       div.addEventListener('mouseenter', ev => this.showTooltip(ev, r));
       div.addEventListener('mouseleave', () => document.getElementById('tooltip').classList.add('hidden'));
       slots.appendChild(div);
@@ -954,7 +949,6 @@ DSM.Game = class Game {
       ArrowLeft: 'left', KeyA: 'left',
       ArrowRight: 'right', KeyD: 'right',
       Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump',
-      Enter: 'send',
     };
     window.addEventListener('keydown', e => {
       if (this.screen !== 'play') return;
@@ -964,7 +958,6 @@ DSM.Game = class Game {
       if (k === 'left') this.input.left = true;
       else if (k === 'right') this.input.right = true;
       else if (k === 'jump') this.input.jump = true;
-      else if (k === 'send') this.input.send = true;
     });
     window.addEventListener('keyup', e => {
       const k = keymap[e.code];
@@ -990,7 +983,6 @@ DSM.Game = class Game {
     this.input.left = ax < -0.3 || gp.buttons[14] && gp.buttons[14].pressed;
     this.input.right = ax > 0.3 || gp.buttons[15] && gp.buttons[15].pressed;
     if (gp.buttons[0] && gp.buttons[0].pressed) this.input.jump = true;
-    if (gp.buttons[2] && gp.buttons[2].pressed) this.input.send = true;
   }
 
   /* ---------------- render ---------------- */

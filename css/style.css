@@ -38,8 +38,6 @@ body {
 .slot.blocked { background: #1d1440; border-color: #555; }
 .slot.blocked .waitbar { display: block; }
 .slot.blocked.active { box-shadow: none; }
-.slot .sendbtn { position: absolute; right: 6px; top: 4px; font-size: 10px; padding: 2px 6px; display: none; }
-.slot.ready .sendbtn { display: block; }
 @keyframes blink { from { opacity: 1; } to { opacity: 0.4; } }
 #clockbox { text-align: right; min-width: 180px; }
 #calendars { display: flex; gap: 5px; justify-content: flex-end; margin: 4px 0; min-height: 40px; }

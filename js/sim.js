@@ -7,11 +7,8 @@ window.DSM = window.DSM || {};
 DSM.Sim = (function () {
   // Bot policy: returns the input state for one tick.
   function botInput(g) {
-    const inp = { left: false, right: false, jump: false, send: false };
+    const inp = { left: false, right: false, jump: false };
     const p = g.player;
-
-    // filling is colour-routed automatically: any ready request can be sent
-    if (g.requests.some(r => g.canSend(r))) { inp.send = true; return inp; }
 
     // a green shredder (any clutter present) is the only way to clean a request now
     const helpfulShred = g.requests.some(r => r.clutter > 0);
