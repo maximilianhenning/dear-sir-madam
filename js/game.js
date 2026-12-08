@@ -165,6 +165,7 @@ DSM.Game = class Game {
 
   // answered request: days are added to the calendar, weighted by how good the answer was
   addCalendar(days) {
+    if (!this.runEnd) return; // the countdown calendar only exists in endless mode
     days = days || this.CAL_DAYS;
     this.runEnd = DSM.Calendar.addWorkingDays(this.runEnd, days);
     if (!this.headless) {
