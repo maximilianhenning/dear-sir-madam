@@ -24,7 +24,7 @@ DSM.Game = class Game {
     // A week is 5 working days; the day is stretched so a week still lasts ~84 real seconds.
     this.daySeconds = opts.daySeconds || 5.6 / 9; // ~0.62 real seconds per working day
     this.CAL_DAYS = 5;         // working days added per answered request
-    this.CAL_START_DAYS = 60;  // days on the calendar at run start
+    this.CAL_START_DAYS = 90;  // days on the calendar at run start
     this.slowMul = opts.slow ? 0.75 : 1.0;
     this.reducedMotion = !!opts.reducedMotion;
     // Level/scenario progression is switched off for now; flip to true to restore it.
@@ -701,7 +701,7 @@ DSM.Game = class Game {
     if (!this.useLevels && r.state === 'closed') {
       // endless mode: an answered request adds calendar days (better answer = more days),
       // ramps difficulty, and the slot goes back to drafting a fresh letter
-      this.addCalendar({ full: 30, partial: 15, not_held: 10, refused: 5 }[r.outcome] || 0);
+      this.addCalendar({ full: 12, partial: 8, not_held: 5, refused: 3 }[r.outcome] || 0);
       this.completedCycles++;
       this.speedMul = Math.min(2.2, this.speedMul * 1.03);
       if (this.player.maxJumps < 2 && this.stats.full + this.stats.partial > 0) {
