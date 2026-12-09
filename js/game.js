@@ -267,7 +267,7 @@ DSM.Game = class Game {
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const density = this.level.density * (1 + 0.15 * this.completedCycles);
+      const density = this.level.density * 1.25 * (1 + 0.15 * this.completedCycles); // 1.25x overall spawn rate
       this.spawnTimer = Math.max(0.35, 1.5 / density) * this.rng.range(0.7, 1.3);
       // stuck requests keep getting fresh copies of the fragment that unsticks them
       const clar = this.requests.find(r => r.state === 'clarification');
@@ -278,7 +278,7 @@ DSM.Game = class Game {
         this.spawnFragment('bonus', null, 'postal');
       } else {
       const roll = this.rng.next();
-      if (roll < 0.40) {
+      if (roll < 0.55) {
         // build fragment: mostly primary colour, some of the others
         let color, part = null;
         const anyDrafting = this.requests.some(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
@@ -292,17 +292,17 @@ DSM.Game = class Game {
         } else if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
         else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
         this.spawnFragment('build', color, null, null, part);
-      } else if (roll < 0.76) {
+      } else if (roll < 0.73) {
         // while requests carry clutter, some junk turns into green shredders (self-balancing)
         if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
         else this.spawnFragment('junk');
-      } else if (roll < 0.83) {
+      } else if (roll < 0.80) {
         // an open address demand biases the spawn towards the Postal Address Card;
         // Quick Hit stays rare (a third of an even split with the postal card)
         const forced = this.requests.some(r => r.addrDeadline) && this.rng.chance(0.5);
         const id = forced ? 'postal' : (this.rng.chance(1 / 6) ? 'quickhit' : 'postal');
         this.spawnFragment('bonus', null, id);
-      } else if (roll < 0.88) {
+      } else if (roll < 0.85) {
         this.spawnFragment('refusal');
       } else {
         this.spawnFragment('shredder'); // green while any request carries clutter
