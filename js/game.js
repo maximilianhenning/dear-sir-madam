@@ -271,22 +271,19 @@ DSM.Game = class Game {
       this.spawnTimer = Math.max(0.35, 1.5 / density) * this.rng.range(0.7, 1.3);
       // stuck requests keep getting fresh copies of the fragment that unsticks them
       const clar = this.requests.find(r => r.state === 'clarification');
-      const app = this.requests.find(r => r.state === 'confirmatory');
       const addr = this.requests.find(r => r.addrDeadline);
       if (clar && this.rng.chance(0.6)) {
         this.spawnFragment('clarify', clar.color, null, 0.8);
-      } else if (app && this.rng.chance(0.6)) {
-        this.spawnFragment('appeal', app.color, null, 0.7);
       } else if (addr && this.rng.chance(0.35)) {
         this.spawnFragment('bonus', null, 'postal');
       } else {
       const roll = this.rng.next();
-      if (roll < 0.55) {
+      if (roll < 0.40) {
         // build fragment: mostly primary colour, some of the others
         let color, part = null;
         const anyDrafting = this.requests.some(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
-        if (!this.useLevels && anyDrafting && this.rng.chance(0.75)) {
-          // endless mode: mostly spawn exactly what the closest-to-done letter still needs
+        if (!this.useLevels && anyDrafting && this.rng.chance(0.25)) {
+          // endless mode: sometimes spawn exactly what the closest-to-done letter still needs
           const drafting = this.requests.filter(r => r.state === 'drafting' && r.gaps.some(g => !g.text));
           const focus = drafting.sort((a, b) => a.gaps.filter(g => !g.text).length - b.gaps.filter(g => !g.text).length)[0];
           const missing = focus.gaps.filter(g => !g.text);
@@ -295,17 +292,17 @@ DSM.Game = class Game {
         } else if (this.level.allColors) color = this.rng.pick(['blue', 'amber', 'magenta']);
         else color = this.rng.chance(0.6) ? this.level.color : this.rng.pick(['blue', 'amber', 'magenta'].filter(c => c !== this.level.color));
         this.spawnFragment('build', color, null, null, part);
-      } else if (roll < 0.73) {
+      } else if (roll < 0.76) {
         // while requests carry clutter, some junk turns into green shredders (self-balancing)
         if (this.requests.some(r => r.clutter > 0) && this.rng.chance(0.4)) this.spawnFragment('shredder');
         else this.spawnFragment('junk');
-      } else if (roll < 0.87) {
+      } else if (roll < 0.83) {
         // an open address demand biases the spawn towards the Postal Address Card;
         // Quick Hit stays rare (a third of an even split with the postal card)
         const forced = this.requests.some(r => r.addrDeadline) && this.rng.chance(0.5);
         const id = forced ? 'postal' : (this.rng.chance(1 / 6) ? 'quickhit' : 'postal');
         this.spawnFragment('bonus', null, id);
-      } else if (roll < 0.92) {
+      } else if (roll < 0.88) {
         this.spawnFragment('refusal');
       } else {
         this.spawnFragment('shredder'); // green while any request carries clutter
@@ -672,8 +669,7 @@ DSM.Game = class Game {
       r.events = [];
       const reason = this.rng.pick(['international relations', 'privacy (Art. 4(1)(b))', 'commercial interests', 'decision-making space (Art. 4(3))']);
       this.toast('✖ ' + DSM.i18n.t('t_refused').replace('{reason}', reason));
-      this.spawnFragment('appeal', r.color, null, 0.5);
-      this.spawnFragment('appeal', r.color, null, 0.5);
+      this.spawnFragment('appeal', r.color, null, 0.5); // a single appeal block for the whole window
       if (this.onEvent) this.onEvent({ type: 'refusal', slot: r.slot });
     } else {
       r.state = 'closed';
